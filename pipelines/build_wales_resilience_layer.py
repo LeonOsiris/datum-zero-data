@@ -1,8 +1,8 @@
 """
 pipelines/build_wales_resilience_layer.py
 Deterministic zero-token spatial ETL for Datum Zero (Wales).
-Uses 3-zone regional tiling (North, Central/Rural Mid-Wales, South) to ensure
-dense, reliable coverage across the Cambrian Mountains, Powys, and Ceredigion.
+Uses 6 smaller regional tiles, lightweight Overpass queries, retry/backoff,
+and non-destructive fallback so transient Overpass 502/timeouts never wipe data.
 """
 
 import json
@@ -11,10 +11,11 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 import geopandas as gpd
 import requests
-from shapely.geometry import LineString, Polygon, box, mapping
+from shapely.geometry import LineString, box, mapping
 
 logging.basicConfig(
     level=logging.INFO,
@@ -25,17 +26,20 @@ logging.basicConfig(
 WALES_BBOX = [-5.5, 51.3, -2.6, 53.5]
 OUTPUT_FILE = Path("dist/wales_resilience_master.geojson")
 
-# Three overlapping latitude bands prevent Overpass truncation in rural Mid-Wales
+# Six focused tiles keep Overpass execution fast and reduce 502/timeout risk
 WALES_QUERY_TILES: List[Tuple[str, Tuple[float, float, float, float]]] = [
-    ("South-Wales", (-5.4, 51.30, -2.6, 52.08)),
-    ("Central-Rural-Wales", (-4.9, 52.05, -2.9, 52.82)),
-    ("North-Wales", (-4.9, 52.78, -2.8, 53.45)),
+    ("NW-Eryri-Anglesey", (-4.90, 52.82, -3.75, 53.45)),
+    ("NE-Clwyd-Berwyn", (-3.80, 52.80, -2.85, 53.38)),
+    ("Mid-West-Ceredigion", (-4.45, 52.10, -3.55, 52.82)),
+    ("Mid-East-Powys", (-3.60, 52.08, -2.90, 52.82)),
+    ("SW-Carmarthen-Pembs", (-5.40, 51.35, -3.85, 52.10)),
+    ("SE-Valleys-Monmouth", (-3.90, 51.35, -2.65, 52.10)),
 ]
 
 OVERPASS_MIRRORS = [
-    "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://lz4.overpass-api.de/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
 ]
 
 VERIFIED_WELSH_REPEATERS: List[Dict[str, Any]] = [
@@ -420,11 +424,23 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
         }
     if tags.get("amenity") == "fire_station" or tags.get("emergency") in ("lifeboat_station", "mountain_rescue"):
         if tags.get("emergency") == "lifeboat_station":
-            badge, default_name, summary = "RNLI LIFEBOAT STATION", "RNLI Coastal Lifeboat Station", "Coastal rescue lifeboat station. Call 999 (Coastguard) for sea or tidal emergencies."
+            badge, default_name, summary = (
+                "RNLI LIFEBOAT STATION",
+                "RNLI Coastal Lifeboat Station",
+                "Coastal rescue lifeboat station. Call 999 (Coastguard) for sea or tidal emergencies.",
+            )
         elif tags.get("emergency") == "mountain_rescue":
-            badge, default_name, summary = "MOUNTAIN RESCUE BASE", "Mountain Rescue Team Base", "Mountain search and rescue base. Call 999 (Police -> Mountain Rescue) in emergencies."
+            badge, default_name, summary = (
+                "MOUNTAIN RESCUE BASE",
+                "Mountain Rescue Team Base",
+                "Mountain search and rescue base. Call 999 (Police -> Mountain Rescue) in emergencies.",
+            )
         else:
-            badge, default_name, summary = "FIRE & RESCUE STATION", "Fire & Rescue Station", "Rural or town fire station (often retained/on-call crewed)."
+            badge, default_name, summary = (
+                "FIRE & RESCUE STATION",
+                "Fire & Rescue Station",
+                "Rural or town fire station (often retained/on-call crewed).",
+            )
         return {
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
@@ -484,21 +500,33 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
 
 
 def query_overpass(query: str, label: str, mirror_offset: int = 0) -> Optional[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/1.1 (Wales Tiled Resilience Pipeline)"}
+    headers = {"User-Agent": "DatumZero-ETL/1.3 (https://github.com/LeonOsiris/datum-zero-data)"}
     n = len(OVERPASS_MIRRORS)
     ordered = [OVERPASS_MIRRORS[(mirror_offset + i) % n] for i in range(n)]
-    for url in ordered:
+
+    for attempt in range(2):
+        for url in ordered:
+            try:
+                logging.info("Querying Overpass [%s] via %s (attempt %d)...", label, url, attempt + 1)
+                resp = requests.post(url, data={"data": query}, headers=headers, timeout=(10, 50))
+                if resp.status_code in (429, 502, 503, 504):
+                    logging.warning("Overpass %s returned HTTP %d on %s", label, resp.status_code, url)
+                    time.sleep(3.0 * (attempt + 1))
+                    continue
+                resp.raise_for_status()
+                return resp.json()
+            except (requests.exceptions.RequestException, json.JSONDecodeError) as exc:
+                logging.warning("Overpass %s failed on %s (%s)", label, url, exc)
+                time.sleep(2.0)
+
         try:
-            logging.info("Querying Overpass [%s] via %s...", label, url)
-            resp = requests.post(url, data={"data": query}, headers=headers, timeout=30)
-            if resp.status_code == 429:
-                time.sleep(4.0)
-                continue
-            resp.raise_for_status()
-            return resp.json()
-        except (requests.exceptions.RequestException, json.JSONDecodeError) as exc:
-            logging.warning("Overpass %s failed on %s (%s)", label, url, exc)
-            time.sleep(2.0)
+            get_url = f"{ordered[0]}?data={quote(query)}"
+            resp = requests.get(get_url, headers=headers, timeout=(10, 50))
+            if resp.ok:
+                return resp.json()
+        except (requests.exceptions.RequestException, json.JSONDecodeError):
+            pass
+
     return None
 
 
@@ -509,22 +537,19 @@ def harvest_osm_points_tiled() -> List[Dict[str, Any]]:
     for idx, (tile_name, (min_lon, min_lat, max_lon, max_lat)) in enumerate(WALES_QUERY_TILES):
         bbox_str = f"{min_lat},{min_lon},{max_lat},{max_lon}"
         query = f"""
-        [out:json][timeout:30];
+        [out:json][timeout:45];
         (
           node["natural"="spring"]({bbox_str});
           node["amenity"="drinking_water"]({bbox_str});
           node["man_made"~"^(water_well|water_tower|reservoir_covered|mast)$"]({bbox_str});
-          way["man_made"~"^(water_tower|reservoir_covered)$"]({bbox_str});
           node["tourism"~"^(wilderness_hut|alpine_hut)$"]({bbox_str});
           node["amenity"="shelter"]({bbox_str});
           node["emergency"~"^(defibrillator|lifeboat_station|mountain_rescue)$"]({bbox_str});
           node["amenity"~"^(hospital|clinic|fire_station)$"]({bbox_str});
-          way["amenity"~"^(hospital|fire_station)$"]({bbox_str});
           node["ford"="yes"]["highway"]({bbox_str});
-          way["ford"="yes"]["highway"]({bbox_str});
           node["mountain_pass"="yes"]({bbox_str});
         );
-        out center;
+        out body;
         """
         data = query_overpass(query, tile_name, mirror_offset=idx)
         if not data:
@@ -537,11 +562,7 @@ def harvest_osm_points_tiled() -> List[Dict[str, Any]]:
             el_id = f"{el_type}_{el.get('id', '')}"
             if not el.get("id") or el_id in seen:
                 continue
-            if el_type == "node":
-                lat, lon = el.get("lat"), el.get("lon")
-            else:
-                center = el.get("center", {})
-                lat, lon = center.get("lat"), center.get("lon")
+            lat, lon = el.get("lat"), el.get("lon")
             if lat is None or lon is None:
                 continue
             feat = build_point_feature(el_id, float(lon), float(lat), el.get("tags", {}))
@@ -551,7 +572,7 @@ def harvest_osm_points_tiled() -> List[Dict[str, Any]]:
                 tile_count += 1
 
         logging.info("Tile %s extracted %d features (running total: %d).", tile_name, tile_count, len(features))
-        time.sleep(1.5)
+        time.sleep(2.0)
 
     return features
 
@@ -676,6 +697,17 @@ def z_order_sort_key(feature: Dict[str, Any]) -> int:
     return 6
 
 
+def existing_feature_count(path: Path) -> int:
+    if not path.exists():
+        return 0
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        feats = data.get("features", [])
+        return len(feats) if isinstance(feats, list) else 0
+    except Exception:
+        return 0
+
+
 def main() -> None:
     static_features = build_static_and_cloud_features()
     osm_features = harvest_osm_points_tiled()
@@ -691,13 +723,24 @@ def main() -> None:
         logging.error("Zero features generated; aborting.")
         sys.exit(1)
 
+    prev_count = existing_feature_count(OUTPUT_FILE)
+    if len(osm_features) == 0 and prev_count > len(sorted_features):
+        logging.warning(
+            "Overpass returned 0 features and %s already has %d features; preserving existing dataset.",
+            OUTPUT_FILE,
+            prev_count,
+        )
+        return
+
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump({"type": "FeatureCollection", "features": sorted_features}, f, separators=(",", ":"))
 
     logging.info(
-        "Wrote %d total features to %s (%.1f KB)",
+        "Wrote %d total features (%d OSM + %d static) to %s (%.1f KB)",
         len(sorted_features),
+        len(osm_features),
+        len(static_features),
         OUTPUT_FILE,
         OUTPUT_FILE.stat().st_size / 1024,
     )
