@@ -1,8 +1,8 @@
 """
 pipelines/build_wales_resilience_layer.py
-Deterministic zero-token spatial ETL for Datum Zero (Wales).
-Uses 6 smaller regional tiles, lightweight Overpass queries, retry/backoff,
-and non-destructive fallback so transient Overpass 502/timeouts never wipe data.
+Fast, deterministic spatial ETL for Datum Zero (Wales).
+Uses bounded timeouts and fast mirror failover so GitHub Actions never stalls for 5+ minutes,
+and preserves existing richer GeoJSON if public Overpass mirrors are unreachable.
 """
 
 import json
@@ -11,7 +11,6 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote
 
 import geopandas as gpd
 import requests
@@ -26,7 +25,6 @@ logging.basicConfig(
 WALES_BBOX = [-5.5, 51.3, -2.6, 53.5]
 OUTPUT_FILE = Path("dist/wales_resilience_master.geojson")
 
-# Six focused tiles keep Overpass execution fast and reduce 502/timeout risk
 WALES_QUERY_TILES: List[Tuple[str, Tuple[float, float, float, float]]] = [
     ("NW-Eryri-Anglesey", (-4.90, 52.82, -3.75, 53.45)),
     ("NE-Clwyd-Berwyn", (-3.80, 52.80, -2.85, 53.38)),
@@ -37,9 +35,9 @@ WALES_QUERY_TILES: List[Tuple[str, Tuple[float, float, float, float]]] = [
 ]
 
 OVERPASS_MIRRORS = [
+    "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://lz4.overpass-api.de/api/interpreter",
-    "https://overpass-api.de/api/interpreter",
 ]
 
 VERIFIED_WELSH_REPEATERS: List[Dict[str, Any]] = [
@@ -500,32 +498,23 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
 
 
 def query_overpass(query: str, label: str, mirror_offset: int = 0) -> Optional[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/1.3 (https://github.com/LeonOsiris/datum-zero-data)"}
+    headers = {"User-Agent": "DatumZero-ETL/1.4 (https://github.com/LeonOsiris/datum-zero-data)"}
     n = len(OVERPASS_MIRRORS)
     ordered = [OVERPASS_MIRRORS[(mirror_offset + i) % n] for i in range(n)]
 
-    for attempt in range(2):
-        for url in ordered:
-            try:
-                logging.info("Querying Overpass [%s] via %s (attempt %d)...", label, url, attempt + 1)
-                resp = requests.post(url, data={"data": query}, headers=headers, timeout=(10, 50))
-                if resp.status_code in (429, 502, 503, 504):
-                    logging.warning("Overpass %s returned HTTP %d on %s", label, resp.status_code, url)
-                    time.sleep(3.0 * (attempt + 1))
-                    continue
-                resp.raise_for_status()
-                return resp.json()
-            except (requests.exceptions.RequestException, json.JSONDecodeError) as exc:
-                logging.warning("Overpass %s failed on %s (%s)", label, url, exc)
-                time.sleep(2.0)
-
+    for url in ordered:
         try:
-            get_url = f"{ordered[0]}?data={quote(query)}"
-            resp = requests.get(get_url, headers=headers, timeout=(10, 50))
-            if resp.ok:
-                return resp.json()
-        except (requests.exceptions.RequestException, json.JSONDecodeError):
-            pass
+            logging.info("Querying Overpass [%s] via %s...", label, url)
+            resp = requests.post(url, data={"data": query}, headers=headers, timeout=(5, 20))
+            if resp.status_code in (429, 502, 503, 504):
+                logging.warning("Overpass %s returned HTTP %d on %s", label, resp.status_code, url)
+                time.sleep(1.5)
+                continue
+            resp.raise_for_status()
+            return resp.json()
+        except (requests.exceptions.RequestException, json.JSONDecodeError) as exc:
+            logging.warning("Overpass %s failed on %s (%s)", label, url, exc)
+            time.sleep(0.5)
 
     return None
 
@@ -537,7 +526,7 @@ def harvest_osm_points_tiled() -> List[Dict[str, Any]]:
     for idx, (tile_name, (min_lon, min_lat, max_lon, max_lat)) in enumerate(WALES_QUERY_TILES):
         bbox_str = f"{min_lat},{min_lon},{max_lat},{max_lon}"
         query = f"""
-        [out:json][timeout:45];
+        [out:json][timeout:18];
         (
           node["natural"="spring"]({bbox_str});
           node["amenity"="drinking_water"]({bbox_str});
@@ -572,7 +561,7 @@ def harvest_osm_points_tiled() -> List[Dict[str, Any]]:
                 tile_count += 1
 
         logging.info("Tile %s extracted %d features (running total: %d).", tile_name, tile_count, len(features))
-        time.sleep(2.0)
+        time.sleep(1.0)
 
     return features
 
