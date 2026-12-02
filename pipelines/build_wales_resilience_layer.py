@@ -2,7 +2,7 @@
 pipelines/build_wales_resilience_layer.py
 Deterministic zero-token spatial ETL for Datum Zero (Wales).
 Downloads Geofabrik's Wales .osm.pbf extract and parses matching nodes
-with osmium, with periodic progress logging so CI never hangs silently.
+with osmium, preserving existing richer GeoJSON if downloads fail.
 """
 
 import json
@@ -29,7 +29,7 @@ logging.basicConfig(
 WALES_BBOX = [-5.5, 51.3, -2.6, 53.5]
 GEOFABRIK_PBF_URLS = [
     "https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf",
-    "https://download.geofabrik.de/europe/great-britain/wales-latest.osm.pbf",
+    "https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf",
 ]
 OUTPUT_FILE = Path("dist/wales_resilience_master.geojson")
 
@@ -518,21 +518,26 @@ class WalesResilienceHandler(osmium.SimpleHandler):
 
 
 def download_geofabrik_pbf(dest_path: Path) -> bool:
-    headers = {"User-Agent": "DatumZero-ETL/2.2 (https://github.com/LeonOsiris/datum-zero-data)"}
+    headers = {"User-Agent": "DatumZero-ETL/2.3 (https://github.com/LeonOsiris/datum-zero-data)"}
     for url in GEOFABRIK_PBF_URLS:
         start = time.monotonic()
         try:
             logging.info("Downloading Geofabrik PBF from %s...", url)
             downloaded = 0
-            with requests.get(url, headers=headers, stream=True, timeout=(15, 120)) as resp:
+            last_log_mb = 0
+            with requests.get(url, headers=headers, stream=True, timeout=(20, 180)) as resp:
                 resp.raise_for_status()
                 with open(dest_path, "wb") as f:
                     for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                        if time.monotonic() - start > 180:
-                            raise TimeoutError("PBF download exceeded 180s limit")
+                        if time.monotonic() - start > 420:
+                            raise TimeoutError("PBF download exceeded 420s limit")
                         if chunk:
                             f.write(chunk)
                             downloaded += len(chunk)
+                            cur_mb = downloaded // (25 * 1024 * 1024)
+                            if cur_mb > last_log_mb:
+                                last_log_mb = cur_mb
+                                logging.info("Downloaded %.1f MB so far...", downloaded / (1024 * 1024))
             logging.info(
                 "Downloaded PBF (%.1f MB) from %s in %.1fs.",
                 downloaded / (1024 * 1024),
