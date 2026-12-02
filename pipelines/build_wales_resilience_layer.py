@@ -2,7 +2,8 @@
 pipelines/build_wales_resilience_layer.py
 Live-capable, offline-safe spatial ETL for Datum Zero (Wales).
 Attempts live Overpass tiled queries first, falls back to Geofabrik Wales PBF
-via osmium, and preserves existing cached GeoJSON if offline/unreachable.
+via osmium with HTTP Range resume on dropped connections, and preserves
+existing cached GeoJSON if external sources are unavailable.
 """
 
 import json
@@ -443,7 +444,7 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
 
 
 def harvest_live_overpass() -> List[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/3.0 (https://github.com/LeonOsiris/datum-zero-data)"}
+    headers = {"User-Agent": "DatumZero-ETL/3.1 (https://github.com/LeonOsiris/datum-zero-data)"}
     features: List[Dict[str, Any]] = []
     seen = set()
 
@@ -515,24 +516,91 @@ class WalesPbfHandler(osmium.SimpleHandler):
             self.features.append(feat)
 
 
-def harvest_live_pbf() -> List[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/3.0 (https://github.com/LeonOsiris/datum-zero-data)"}
-    with tempfile.TemporaryDirectory() as tmpdir:
-        pbf_path = Path(tmpdir) / "wales-latest.osm.pbf"
-        try:
+def download_pbf_with_resume(dest_path: Path, max_attempts: int = 8) -> bool:
+    """Download Geofabrik Wales PBF using HTTP Range resume when streams drop mid-transfer."""
+    base_headers = {"User-Agent": "DatumZero-ETL/3.1 (https://github.com/LeonOsiris/datum-zero-data)"}
+    total_size: Optional[int] = None
+
+    for attempt in range(1, max_attempts + 1):
+        current_bytes = dest_path.stat().st_size if dest_path.exists() else 0
+        headers = dict(base_headers)
+        if current_bytes > 0:
+            headers["Range"] = f"bytes={current_bytes}-"
+            logging.info(
+                "Resuming Wales PBF download from %.1f MB (attempt %d/%d)...",
+                current_bytes / (1024 * 1024),
+                attempt,
+                max_attempts,
+            )
+        else:
             logging.info("Downloading Geofabrik Wales PBF from %s...", GEOFABRIK_WALES_PBF_URL)
-            with requests.get(GEOFABRIK_WALES_PBF_URL, headers=headers, stream=True, timeout=(10, 90)) as resp:
+
+        try:
+            with requests.get(GEOFABRIK_WALES_PBF_URL, headers=headers, stream=True, timeout=(15, 60)) as resp:
+                if resp.status_code == 416 and current_bytes > 0:
+                    return True
                 resp.raise_for_status()
-                with open(pbf_path, "wb") as f:
+
+                if total_size is None:
+                    content_range = resp.headers.get("Content-Range", "")
+                    if "/" in content_range:
+                        try:
+                            total_size = int(content_range.split("/")[-1])
+                        except ValueError:
+                            total_size = None
+                    elif resp.headers.get("Content-Length"):
+                        try:
+                            total_size = current_bytes + int(resp.headers["Content-Length"])
+                        except ValueError:
+                            total_size = None
+
+                mode = "ab" if (current_bytes > 0 and resp.status_code == 206) else "wb"
+                if mode == "wb":
+                    current_bytes = 0
+
+                last_logged_mb = current_bytes // (25 * 1024 * 1024)
+                with open(dest_path, mode) as f:
                     for chunk in resp.iter_content(chunk_size=1024 * 1024):
                         if chunk:
                             f.write(chunk)
+                            current_bytes += len(chunk)
+                            cur_mb = current_bytes // (25 * 1024 * 1024)
+                            if cur_mb > last_logged_mb:
+                                last_logged_mb = cur_mb
+                                if total_size:
+                                    logging.info(
+                                        "Downloaded %.1f / %.1f MB...",
+                                        current_bytes / (1024 * 1024),
+                                        total_size / (1024 * 1024),
+                                    )
+                                else:
+                                    logging.info("Downloaded %.1f MB...", current_bytes / (1024 * 1024))
+
+                if total_size is None or current_bytes >= total_size:
+                    logging.info("Completed Wales PBF download (%.1f MB).", current_bytes / (1024 * 1024))
+                    return True
+
+        except Exception as exc:
+            logging.warning("PBF download attempt %d/%d interrupted (%s).", attempt, max_attempts, exc)
+            time.sleep(min(5 * attempt, 20))
+
+    logging.warning("PBF download did not finish after %d attempts.", max_attempts)
+    return False
+
+
+def harvest_live_pbf() -> List[Dict[str, Any]]:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        pbf_path = Path(tmpdir) / "wales-latest.osm.pbf"
+        if not download_pbf_with_resume(pbf_path):
+            return []
+        try:
             handler = WalesPbfHandler()
+            logging.info("Parsing Wales PBF nodes with osmium...")
             handler.apply_file(str(pbf_path), locations=False)
             logging.info("Geofabrik PBF harvested %d OSM features.", len(handler.features))
             return handler.features
         except Exception as exc:
-            logging.warning("PBF download/parse skipped (%s).", exc)
+            logging.warning("PBF parse skipped (%s).", exc)
             return []
 
 
