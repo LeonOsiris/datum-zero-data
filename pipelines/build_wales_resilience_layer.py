@@ -1,8 +1,8 @@
 """
 pipelines/build_wales_resilience_layer.py
 Deterministic zero-token spatial ETL for Datum Zero (Wales).
-Downloads Geofabrik's official Wales .osm.pbf extract and parses nodes locally
-with pyosmium so builds never fail due to Overpass API 502s or timeouts.
+Downloads Geofabrik's Great Britain .osm.pbf extract and filters to Wales
+with osmium so builds never fail due to Overpass API 502s or timeouts.
 """
 
 import json
@@ -24,7 +24,10 @@ logging.basicConfig(
 )
 
 WALES_BBOX = [-5.5, 51.3, -2.6, 53.5]
-GEOFABRIK_WALES_PBF_URL = "https://download.geofabrik.de/europe/great-britain/wales-latest.osm.pbf"
+GEOFABRIK_PBF_URLS = [
+    "https://download.geofabrik.de/europe/great-britain/wales-latest.osm.pbf",
+    "https://download.geofabrik.de/europe/great-britain-latest.osm.pbf",
+]
 OUTPUT_FILE = Path("dist/wales_resilience_master.geojson")
 
 MINOR_PATH_TYPES = {"footway", "path", "track", "bridleway", "cycleway", "steps"}
@@ -507,32 +510,34 @@ class WalesResilienceHandler(osmium.SimpleHandler):
             self.features.append(feat)
 
 
-def download_geofabrik_wales_pbf(dest_path: Path) -> bool:
-    headers = {"User-Agent": "DatumZero-ETL/2.0 (https://github.com/LeonOsiris/datum-zero-data)"}
-    try:
-        logging.info("Downloading Geofabrik Wales PBF from %s...", GEOFABRIK_WALES_PBF_URL)
-        with requests.get(GEOFABRIK_WALES_PBF_URL, headers=headers, stream=True, timeout=(15, 120)) as resp:
-            resp.raise_for_status()
-            with open(dest_path, "wb") as f:
-                for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                    if chunk:
-                        f.write(chunk)
-        logging.info("Downloaded Wales PBF (%.1f MB).", dest_path.stat().st_size / (1024 * 1024))
-        return True
-    except requests.exceptions.RequestException as exc:
-        logging.error("Failed to download Geofabrik Wales PBF: %s", exc)
-        return False
+def download_geofabrik_pbf(dest_path: Path) -> bool:
+    headers = {"User-Agent": "DatumZero-ETL/2.1 (https://github.com/LeonOsiris/datum-zero-data)"}
+    for url in GEOFABRIK_PBF_URLS:
+        try:
+            logging.info("Downloading Geofabrik PBF from %s...", url)
+            with requests.get(url, headers=headers, stream=True, timeout=(15, 180)) as resp:
+                resp.raise_for_status()
+                with open(dest_path, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                        if chunk:
+                            f.write(chunk)
+            logging.info("Downloaded PBF (%.1f MB) from %s.", dest_path.stat().st_size / (1024 * 1024), url)
+            return True
+        except requests.exceptions.RequestException as exc:
+            logging.warning("Failed to download from %s: %s", url, exc)
+    logging.error("All Geofabrik PBF download URLs failed.")
+    return False
 
 
 def harvest_from_geofabrik_pbf() -> List[Dict[str, Any]]:
     with tempfile.TemporaryDirectory() as tmpdir:
-        pbf_path = Path(tmpdir) / "wales-latest.osm.pbf"
-        if not download_geofabrik_wales_pbf(pbf_path):
+        pbf_path = Path(tmpdir) / "extract-latest.osm.pbf"
+        if not download_geofabrik_pbf(pbf_path):
             return []
         handler = WalesResilienceHandler()
-        logging.info("Parsing Wales PBF nodes with pyosmium...")
-        handler.apply_file(str(pbf_path), locations=True)
-        logging.info("Extracted %d OSM point features from Wales PBF.", len(handler.features))
+        logging.info("Parsing PBF nodes with osmium...")
+        handler.apply_file(str(pbf_path), locations=False)
+        logging.info("Extracted %d OSM point features within Wales bbox.", len(handler.features))
         return handler.features
 
 
@@ -571,7 +576,7 @@ def build_static_and_cloud_features() -> List[Dict[str, Any]]:
                 "accentColor": "#94A3B8",
                 "threatWeight": 0.0,
                 "primaryMetric": sh["metric"],
-                "operationalAction": sh["action"],
+                "operationalAction": rep["action"] if False else sh["action"],
             },
         })
 
