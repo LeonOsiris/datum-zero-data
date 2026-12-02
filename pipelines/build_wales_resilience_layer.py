@@ -1,19 +1,19 @@
 """
 pipelines/build_wales_resilience_layer.py
 Deterministic zero-token spatial ETL for Datum Zero (Wales).
-Uses 6 smaller regional tiles, lightweight Overpass queries, retry/backoff,
-and non-destructive fallback so transient Overpass 502/timeouts never wipe data.
+Downloads Geofabrik's official Wales .osm.pbf extract and parses nodes locally
+with pyosmium so builds never fail due to Overpass API 502s or timeouts.
 """
 
 import json
 import logging
 import sys
-import time
+import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote
+from typing import Any, Dict, List, Optional
 
 import geopandas as gpd
+import osmium
 import requests
 from shapely.geometry import LineString, box, mapping
 
@@ -24,23 +24,10 @@ logging.basicConfig(
 )
 
 WALES_BBOX = [-5.5, 51.3, -2.6, 53.5]
+GEOFABRIK_WALES_PBF_URL = "https://download.geofabrik.de/europe/great-britain/wales-latest.osm.pbf"
 OUTPUT_FILE = Path("dist/wales_resilience_master.geojson")
 
-# Six focused tiles keep Overpass execution fast and reduce 502/timeout risk
-WALES_QUERY_TILES: List[Tuple[str, Tuple[float, float, float, float]]] = [
-    ("NW-Eryri-Anglesey", (-4.90, 52.82, -3.75, 53.45)),
-    ("NE-Clwyd-Berwyn", (-3.80, 52.80, -2.85, 53.38)),
-    ("Mid-West-Ceredigion", (-4.45, 52.10, -3.55, 52.82)),
-    ("Mid-East-Powys", (-3.60, 52.08, -2.90, 52.82)),
-    ("SW-Carmarthen-Pembs", (-5.40, 51.35, -3.85, 52.10)),
-    ("SE-Valleys-Monmouth", (-3.90, 51.35, -2.65, 52.10)),
-]
-
-OVERPASS_MIRRORS = [
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://lz4.overpass-api.de/api/interpreter",
-    "https://overpass-api.de/api/interpreter",
-]
+MINOR_PATH_TYPES = {"footway", "path", "track", "bridleway", "cycleway", "steps"}
 
 VERIFIED_WELSH_REPEATERS: List[Dict[str, Any]] = [
     {
@@ -255,8 +242,6 @@ VERIFIED_RURAL_SHELTERS: List[Dict[str, Any]] = [
         "action": "Emergency storm shelter; boil or filter adjacent stream water.",
     },
 ]
-
-MINOR_PATH_TYPES = {"footway", "path", "track", "bridleway", "cycleway", "steps"}
 
 
 def round_coordinates(coords: Any, precision: int = 5) -> Any:
@@ -499,82 +484,56 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
     return None
 
 
-def query_overpass(query: str, label: str, mirror_offset: int = 0) -> Optional[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/1.3 (https://github.com/LeonOsiris/datum-zero-data)"}
-    n = len(OVERPASS_MIRRORS)
-    ordered = [OVERPASS_MIRRORS[(mirror_offset + i) % n] for i in range(n)]
+class WalesResilienceHandler(osmium.SimpleHandler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.features: List[Dict[str, Any]] = []
+        self.seen_ids = set()
 
-    for attempt in range(2):
-        for url in ordered:
-            try:
-                logging.info("Querying Overpass [%s] via %s (attempt %d)...", label, url, attempt + 1)
-                resp = requests.post(url, data={"data": query}, headers=headers, timeout=(10, 50))
-                if resp.status_code in (429, 502, 503, 504):
-                    logging.warning("Overpass %s returned HTTP %d on %s", label, resp.status_code, url)
-                    time.sleep(3.0 * (attempt + 1))
-                    continue
-                resp.raise_for_status()
-                return resp.json()
-            except (requests.exceptions.RequestException, json.JSONDecodeError) as exc:
-                logging.warning("Overpass %s failed on %s (%s)", label, url, exc)
-                time.sleep(2.0)
-
-        try:
-            get_url = f"{ordered[0]}?data={quote(query)}"
-            resp = requests.get(get_url, headers=headers, timeout=(10, 50))
-            if resp.ok:
-                return resp.json()
-        except (requests.exceptions.RequestException, json.JSONDecodeError):
-            pass
-
-    return None
+    def node(self, n: osmium.osm.Node) -> None:
+        if not n.location.valid():
+            return
+        lon = float(n.location.lon)
+        lat = float(n.location.lat)
+        if not (WALES_BBOX[0] <= lon <= WALES_BBOX[2] and WALES_BBOX[1] <= lat <= WALES_BBOX[3]):
+            return
+        raw_id = f"node_{n.id}"
+        if raw_id in self.seen_ids:
+            return
+        tags = {k: v for k, v in n.tags}
+        feat = build_point_feature(raw_id, lon, lat, tags)
+        if feat:
+            self.seen_ids.add(raw_id)
+            self.features.append(feat)
 
 
-def harvest_osm_points_tiled() -> List[Dict[str, Any]]:
-    features: List[Dict[str, Any]] = []
-    seen = set()
+def download_geofabrik_wales_pbf(dest_path: Path) -> bool:
+    headers = {"User-Agent": "DatumZero-ETL/2.0 (https://github.com/LeonOsiris/datum-zero-data)"}
+    try:
+        logging.info("Downloading Geofabrik Wales PBF from %s...", GEOFABRIK_WALES_PBF_URL)
+        with requests.get(GEOFABRIK_WALES_PBF_URL, headers=headers, stream=True, timeout=(15, 120)) as resp:
+            resp.raise_for_status()
+            with open(dest_path, "wb") as f:
+                for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                    if chunk:
+                        f.write(chunk)
+        logging.info("Downloaded Wales PBF (%.1f MB).", dest_path.stat().st_size / (1024 * 1024))
+        return True
+    except requests.exceptions.RequestException as exc:
+        logging.error("Failed to download Geofabrik Wales PBF: %s", exc)
+        return False
 
-    for idx, (tile_name, (min_lon, min_lat, max_lon, max_lat)) in enumerate(WALES_QUERY_TILES):
-        bbox_str = f"{min_lat},{min_lon},{max_lat},{max_lon}"
-        query = f"""
-        [out:json][timeout:45];
-        (
-          node["natural"="spring"]({bbox_str});
-          node["amenity"="drinking_water"]({bbox_str});
-          node["man_made"~"^(water_well|water_tower|reservoir_covered|mast)$"]({bbox_str});
-          node["tourism"~"^(wilderness_hut|alpine_hut)$"]({bbox_str});
-          node["amenity"="shelter"]({bbox_str});
-          node["emergency"~"^(defibrillator|lifeboat_station|mountain_rescue)$"]({bbox_str});
-          node["amenity"~"^(hospital|clinic|fire_station)$"]({bbox_str});
-          node["ford"="yes"]["highway"]({bbox_str});
-          node["mountain_pass"="yes"]({bbox_str});
-        );
-        out body;
-        """
-        data = query_overpass(query, tile_name, mirror_offset=idx)
-        if not data:
-            logging.warning("Tile %s returned no data.", tile_name)
-            continue
 
-        tile_count = 0
-        for el in data.get("elements", []):
-            el_type = el.get("type", "node")
-            el_id = f"{el_type}_{el.get('id', '')}"
-            if not el.get("id") or el_id in seen:
-                continue
-            lat, lon = el.get("lat"), el.get("lon")
-            if lat is None or lon is None:
-                continue
-            feat = build_point_feature(el_id, float(lon), float(lat), el.get("tags", {}))
-            if feat:
-                seen.add(el_id)
-                features.append(feat)
-                tile_count += 1
-
-        logging.info("Tile %s extracted %d features (running total: %d).", tile_name, tile_count, len(features))
-        time.sleep(2.0)
-
-    return features
+def harvest_from_geofabrik_pbf() -> List[Dict[str, Any]]:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        pbf_path = Path(tmpdir) / "wales-latest.osm.pbf"
+        if not download_geofabrik_wales_pbf(pbf_path):
+            return []
+        handler = WalesResilienceHandler()
+        logging.info("Parsing Wales PBF nodes with pyosmium...")
+        handler.apply_file(str(pbf_path), locations=True)
+        logging.info("Extracted %d OSM point features from Wales PBF.", len(handler.features))
+        return handler.features
 
 
 def build_static_and_cloud_features() -> List[Dict[str, Any]]:
@@ -710,7 +669,7 @@ def existing_feature_count(path: Path) -> int:
 
 def main() -> None:
     static_features = build_static_and_cloud_features()
-    osm_features = harvest_osm_points_tiled()
+    osm_features = harvest_from_geofabrik_pbf()
     all_raw = static_features + osm_features
 
     deduped: Dict[str, Dict[str, Any]] = {}
@@ -726,7 +685,7 @@ def main() -> None:
     prev_count = existing_feature_count(OUTPUT_FILE)
     if len(osm_features) == 0 and prev_count > len(sorted_features):
         logging.warning(
-            "Overpass returned 0 features and %s already has %d features; preserving existing dataset.",
+            "PBF harvest returned 0 features and %s already has %d features; preserving existing dataset.",
             OUTPUT_FILE,
             prev_count,
         )
