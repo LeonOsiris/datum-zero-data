@@ -28,7 +28,7 @@ jobs:
           cache-dependency-path: '.github/workflows/main.yml'
 
       - name: Install Spatial Python Libraries
-        run: pip install --quiet requests geopandas shapely pyproj
+        run: pip install --quiet requests geopandas shapely pyproj pyosmium
 
       - name: Run Wales Spatial ETL Pipeline
         run: python pipelines/build_wales_resilience_layer.py
