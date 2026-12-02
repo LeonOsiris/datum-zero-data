@@ -1,14 +1,15 @@
 """
 pipelines/build_wales_resilience_layer.py
 Deterministic zero-token spatial ETL for Datum Zero (Wales).
-Downloads Geofabrik's Great Britain .osm.pbf extract and filters to Wales
-with osmium so builds never fail due to Overpass API 502s or timeouts.
+Downloads Geofabrik's Wales .osm.pbf extract and parses matching nodes
+with osmium, with periodic progress logging so CI never hangs silently.
 """
 
 import json
 import logging
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -21,12 +22,14 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
     datefmt="%H:%M:%S",
+    stream=sys.stdout,
+    force=True,
 )
 
 WALES_BBOX = [-5.5, 51.3, -2.6, 53.5]
 GEOFABRIK_PBF_URLS = [
+    "https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf",
     "https://download.geofabrik.de/europe/great-britain/wales-latest.osm.pbf",
-    "https://download.geofabrik.de/europe/great-britain-latest.osm.pbf",
 ]
 OUTPUT_FILE = Path("dist/wales_resilience_master.geojson")
 
@@ -492,8 +495,12 @@ class WalesResilienceHandler(osmium.SimpleHandler):
         super().__init__()
         self.features: List[Dict[str, Any]] = []
         self.seen_ids = set()
+        self.nodes_seen = 0
 
     def node(self, n: osmium.osm.Node) -> None:
+        self.nodes_seen += 1
+        if self.nodes_seen % 1_000_000 == 0:
+            logging.info("Scanned %dM PBF nodes (%d matched so far)...", self.nodes_seen // 1_000_000, len(self.features))
         if not n.location.valid():
             return
         lon = float(n.location.lon)
@@ -511,33 +518,49 @@ class WalesResilienceHandler(osmium.SimpleHandler):
 
 
 def download_geofabrik_pbf(dest_path: Path) -> bool:
-    headers = {"User-Agent": "DatumZero-ETL/2.1 (https://github.com/LeonOsiris/datum-zero-data)"}
+    headers = {"User-Agent": "DatumZero-ETL/2.2 (https://github.com/LeonOsiris/datum-zero-data)"}
     for url in GEOFABRIK_PBF_URLS:
+        start = time.monotonic()
         try:
             logging.info("Downloading Geofabrik PBF from %s...", url)
-            with requests.get(url, headers=headers, stream=True, timeout=(15, 180)) as resp:
+            downloaded = 0
+            with requests.get(url, headers=headers, stream=True, timeout=(15, 120)) as resp:
                 resp.raise_for_status()
                 with open(dest_path, "wb") as f:
                     for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                        if time.monotonic() - start > 180:
+                            raise TimeoutError("PBF download exceeded 180s limit")
                         if chunk:
                             f.write(chunk)
-            logging.info("Downloaded PBF (%.1f MB) from %s.", dest_path.stat().st_size / (1024 * 1024), url)
+                            downloaded += len(chunk)
+            logging.info(
+                "Downloaded PBF (%.1f MB) from %s in %.1fs.",
+                downloaded / (1024 * 1024),
+                url,
+                time.monotonic() - start,
+            )
             return True
-        except requests.exceptions.RequestException as exc:
-            logging.warning("Failed to download from %s: %s", url, exc)
+        except Exception as exc:
+            logging.warning("Failed to download from %s (%s); trying next URL...", url, exc)
     logging.error("All Geofabrik PBF download URLs failed.")
     return False
 
 
 def harvest_from_geofabrik_pbf() -> List[Dict[str, Any]]:
     with tempfile.TemporaryDirectory() as tmpdir:
-        pbf_path = Path(tmpdir) / "extract-latest.osm.pbf"
+        pbf_path = Path(tmpdir) / "wales-latest.osm.pbf"
         if not download_geofabrik_pbf(pbf_path):
             return []
         handler = WalesResilienceHandler()
         logging.info("Parsing PBF nodes with osmium...")
+        start = time.monotonic()
         handler.apply_file(str(pbf_path), locations=False)
-        logging.info("Extracted %d OSM point features within Wales bbox.", len(handler.features))
+        logging.info(
+            "Extracted %d OSM point features from %d nodes in %.1fs.",
+            len(handler.features),
+            handler.nodes_seen,
+            time.monotonic() - start,
+        )
         return handler.features
 
 
@@ -576,7 +599,7 @@ def build_static_and_cloud_features() -> List[Dict[str, Any]]:
                 "accentColor": "#94A3B8",
                 "threatWeight": 0.0,
                 "primaryMetric": sh["metric"],
-                "operationalAction": rep["action"] if False else sh["action"],
+                "operationalAction": sh["action"],
             },
         })
 
