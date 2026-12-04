@@ -1423,25 +1423,28 @@ def main() -> None:
     if not live_osm:
         live_osm = harvest_live_pbf()
 
-    if not live_osm:
-        if len(existing_pts) >= 500:
-            logging.warning(
-                "Live sources unavailable; preserving %d existing point features and %d existing polygon features alongside %d baseline features.",
-                len(existing_pts),
-                len(existing_polys),
-                len(baseline),
-            )
-            live_osm = existing_pts
-        else:
-            logging.warning(
-                "Live sources unavailable and %s only has %d points; seeding 650-point full-Wales fallback dataset while keeping %d existing polygons.",
-                OUTPUT_FILE,
-                len(existing_pts),
-                len(existing_polys),
-            )
-            live_osm = build_offline_full_wales_fallback()
+    if not live_osm and len(existing_pts) < 500:
+        logging.warning(
+            "Live sources unavailable and %s only has %d points; seeding 650-point full-Wales fallback dataset while keeping %d existing polygons.",
+            OUTPUT_FILE,
+            len(existing_pts),
+            len(existing_polys),
+        )
+        live_osm = build_offline_full_wales_fallback()
 
-    all_features = existing_polys + baseline + live_osm
+    # Always merge existing points with newly harvested OSM points so partial
+    # Overpass tile timeouts (e.g., only one region succeeding) never drop points
+    # from the rest of Wales.
+    merged_points = existing_pts + live_osm
+    logging.info(
+        "Merging %d existing points + %d fresh live/fallback points + %d existing polygons + %d baseline features.",
+        len(existing_pts),
+        len(live_osm),
+        len(existing_polys),
+        len(baseline),
+    )
+
+    all_features = existing_polys + baseline + merged_points
     deduped: Dict[str, Dict[str, Any]] = {}
     for feat in all_features:
         fid = str(feat.get("properties", {}).get("id", len(deduped)))
