@@ -38,6 +38,23 @@ WALES_BBOX = [-5.5, 51.3, -2.6, 53.5]
 GEOFABRIK_WALES_PBF_URL = "https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf"
 OUTPUT_FILE = Path("dist/wales_resilience_master.geojson")
 
+# Deterministic UK DfT Road Traffic Statistics (AADF) baseline for key Welsh corridors
+# (daily_vehicles: estimated AADF vehicles/day, hgv_pct: heavy goods share, tier: 1-4 highlight weight)
+WELSH_TRAFFIC_BASELINE: Dict[str, Dict[str, Any]] = {
+    "M4": {"corridor": "South Wales Motorway", "daily_vehicles": 78500, "hgv_pct": 11.4, "tier": 4, "level": "VERY HIGH"},
+    "A55": {"corridor": "North Wales Coast Trunk", "daily_vehicles": 42000, "hgv_pct": 12.8, "tier": 4, "level": "HIGH"},
+    "A470": {"corridor": "North-South Central Trunk", "daily_vehicles": 18500, "hgv_pct": 8.2, "tier": 3, "level": "MODERATE-HIGH"},
+    "A483": {"corridor": "Mid & South Wales Trunk", "daily_vehicles": 15200, "hgv_pct": 7.9, "tier": 3, "level": "MODERATE-HIGH"},
+    "A40": {"corridor": "South & West Trunk Corridor", "daily_vehicles": 21400, "hgv_pct": 9.1, "tier": 3, "level": "MODERATE-HIGH"},
+    "A48": {"corridor": "South Wales Coastal / Vale A-Road", "daily_vehicles": 24800, "hgv_pct": 7.5, "tier": 3, "level": "MODERATE-HIGH"},
+    "A465": {"corridor": "Heads of the Valleys Trunk", "daily_vehicles": 23600, "hgv_pct": 10.2, "tier": 3, "level": "MODERATE-HIGH"},
+    "A494": {"corridor": "North East Wales / Dee Trunk", "daily_vehicles": 22100, "hgv_pct": 9.6, "tier": 3, "level": "MODERATE-HIGH"},
+    "A487": {"corridor": "West Coast Trunk Corridor", "daily_vehicles": 11800, "hgv_pct": 6.4, "tier": 2, "level": "MODERATE"},
+    "A4086": {"corridor": "Llanberis Pass / Eryri Route", "daily_vehicles": 6400, "hgv_pct": 3.8, "tier": 2, "level": "LOW-MODERATE"},
+    "A5": {"corridor": "Holyhead - Llangollen Corridor", "daily_vehicles": 9200, "hgv_pct": 6.9, "tier": 2, "level": "MODERATE"},
+}
+
+
 OVERPASS_MIRRORS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
@@ -965,6 +982,66 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "action": "Allow extra transit time and verify crossing status in severe coastal gales.",
     },
     {
+        "id": "CORRIDOR_M4_BRYNGLAS_NEWPORT",
+        "name": "M4 Brynglas Tunnels & Newport Bottleneck",
+        "geom_type": "line",
+        "coords": [[-3.0480, 51.5920], [-3.0120, 51.5945], [-2.9760, 51.5880]],
+        "buffer_m": 420.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "ROAD COLLISION / BOTTLENECK",
+        "accentColor": "#FFB800",
+        "threatWeight": 6.2,
+        "plainSummary": "High-volume M4 tunnel and junction bottleneck prone to congestion lockups and incidents.",
+        "metric": "M4 Strategic Pinch | Tunnel & Junction Delay",
+        "action": "Check live traffic status; use A48/A4042 regional alternatives when blocked.",
+    },
+    {
+        "id": "CORRIDOR_A55_PENMAENBACH_CONWY",
+        "name": "A55 Penmaenbach & Conwy Tunnel Pinch Corridor",
+        "geom_type": "line",
+        "coords": [[-3.9180, 53.2740], [-3.8720, 53.2790], [-3.8280, 53.2810]],
+        "buffer_m": 400.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "ROAD COLLISION / BOTTLENECK",
+        "accentColor": "#FFB800",
+        "threatWeight": 6.3,
+        "plainSummary": "Coastal trunk pinch combining tunnel/headland geometry, crosswinds, and incident stoppages.",
+        "metric": "A55 Coastal Trunk Pinch | Tunnel & Headland",
+        "action": "Expect delays during incidents or high coastal winds; verify A5/A547 options.",
+    },
+    {
+        "id": "CORRIDOR_A470_NANT_DDU_BEACONS",
+        "name": "A470 Nant Ddu & Storey Arms Collision/Weather Pinch",
+        "geom_type": "line",
+        "coords": [[-3.4880, 51.8320], [-3.4735, 51.8712], [-3.4560, 51.9080]],
+        "buffer_m": 420.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "ROAD COLLISION / BOTTLENECK",
+        "accentColor": "#FFB800",
+        "threatWeight": 6.5,
+        "plainSummary": "High-speed upland A470 section with steep gradients, sharp bends, and sudden weather shifts.",
+        "metric": "A470 Upland Corridor | Gradient & Weather Pinch",
+        "action": "Adjust speed to visibility and surface grip; avoid overtaking on blind crests.",
+    },
+    {
+        "id": "CORRIDOR_A40_A449_RAGLAN_COLDRA",
+        "name": "A40 / A449 Coldra - Raglan Collision & Pinch Corridor",
+        "geom_type": "line",
+        "coords": [[-2.9050, 51.6080], [-2.8820, 51.6850], [-2.8520, 51.7620]],
+        "buffer_m": 420.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "ROAD COLLISION / BOTTLENECK",
+        "accentColor": "#FFB800",
+        "threatWeight": 6.1,
+        "plainSummary": "Busy dual-carriageway link between M4 Coldra and A40/A449 interchange with frequent lane incidents.",
+        "metric": "A40/A449 Corridor | Interchange Pinch",
+        "action": "Allow margin for incident queues and wet-road braking distances.",
+    },
+    {
         "id": "DEFILE_ABERGAVENNY_MONMOUTH",
         "name": "Abergavenny / Raglan Valley Corridor Defile",
         "geom_type": "line",
@@ -1724,7 +1801,15 @@ def main() -> None:
 
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump({"type": "FeatureCollection", "features": sorted_features}, f, separators=(",", ":"))
+        json.dump(
+            {
+                "type": "FeatureCollection",
+                "trafficBaseline": WELSH_TRAFFIC_BASELINE,
+                "features": sorted_features,
+            },
+            f,
+            separators=(",", ":"),
+        )
 
     logging.info(
         "Wrote %d total features (%d point features + %d baseline features + %d preserved polygon features) to %s (%.1f KB)",
