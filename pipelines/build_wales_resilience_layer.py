@@ -174,6 +174,216 @@ VERIFIED_NRW_GAUGES: List[Dict[str, Any]] = [
     },
 ]
 
+VERIFIED_AIR_SMOKE_SENSORS: List[Dict[str, Any]] = [
+    {
+        "id": "DEFRA_AURN_CARDIFF_CENTRE",
+        "name": "DEFRA AURN Air Quality & Smoke Station (Cardiff Centre)",
+        "coords": [-3.1762, 51.4818],
+        "plainSummary": "Continuous particulate (PM2.5/PM10), NO2, and ozone telemetry for South East Wales.",
+        "metric": "DEFRA AURN | PM2.5 / PM10 / NO2 / O3",
+        "action": "Monitor particulate spikes during industrial fires, wildfires, or inversions.",
+    },
+    {
+        "id": "DEFRA_AURN_PORT_TALBOT",
+        "name": "DEFRA AURN Air Quality & Industrial Smoke Monitor (Port Talbot)",
+        "coords": [-3.7708, 51.5839],
+        "plainSummary": "Tracks fine particulates (PM2.5/PM10) and industrial plume dispersion along Swansea Bay.",
+        "metric": "DEFRA AURN | PM2.5 / PM10 / SO2",
+        "action": "Close vents and shelter indoors if downwind particulate alerts trigger.",
+    },
+    {
+        "id": "DEFRA_AURN_NEWPORT",
+        "name": "DEFRA AURN Air Quality & Smoke Station (Newport St Julians)",
+        "coords": [-2.9773, 51.6012],
+        "plainSummary": "Monitors M4 corridor and lower Usk valley particulate and smoke levels.",
+        "metric": "DEFRA AURN | PM2.5 / PM10 / NO2",
+        "action": "Check air quality index during wildfire or major transport incidents.",
+    },
+    {
+        "id": "DEFRA_AURN_SWANSEA",
+        "name": "DEFRA AURN Air Quality & Smoke Station (Swansea Roadside)",
+        "coords": [-3.9474, 51.6326],
+        "plainSummary": "Tracks urban and coastal smoke/particulate concentration in Swansea.",
+        "metric": "DEFRA AURN | PM2.5 / PM10 / NO2",
+        "action": "Use P2/FFP2 respiratory protection if smoke plume advisories are active.",
+    },
+    {
+        "id": "DEFRA_AURN_WREXHAM",
+        "name": "DEFRA AURN Air Quality & Smoke Station (Wrexham)",
+        "coords": [-3.0028, 53.0422],
+        "plainSummary": "Monitors North East Wales particulate and smoke dispersion across the Dee basin.",
+        "metric": "DEFRA AURN | PM2.5 / PM10 / NO2",
+        "action": "Monitor smoke drift from moorland fires on Ruabon/Llantysilio hills.",
+    },
+    {
+        "id": "DEFRA_AURN_ASTON_HILL",
+        "name": "DEFRA AURN Rural Background Air & Smoke Sensor (Aston Hill, Powys)",
+        "coords": [-3.0341, 52.5038],
+        "plainSummary": "Upland Mid-Wales rural air quality and long-range smoke/ozone sentinel.",
+        "metric": "DEFRA AURN | Rural Background O3 / PM",
+        "action": "Baseline rural air sensor for cross-border smoke plumes.",
+    },
+    {
+        "id": "DEFRA_AURN_NARBERTH",
+        "name": "DEFRA AURN Rural Air & Smoke Sensor (Narberth, Pembrokeshire)",
+        "coords": [-4.6915, 51.7818],
+        "plainSummary": "Monitors West Wales coastal air quality and industrial/wildfire particulates.",
+        "metric": "DEFRA AURN | PM2.5 / PM10 / O3",
+        "action": "Check wind direction relative to Milford Haven and Preseli moorland.",
+    },
+    {
+        "id": "DEFRA_AURN_LLYN_GWYNANT",
+        "name": "Eryri Atmospheric & Moorland Smoke Sentinel (Llyn Gwynant / Capel Curig)",
+        "coords": [-3.9895, 53.0632],
+        "plainSummary": "Tracks upland air quality and heather/peat wildfire smoke across central Eryri.",
+        "metric": "NRW / Upland Sentinel | PM2.5 / Visibility",
+        "action": "Avoid downwind valleys during dry-season moorland fires.",
+    },
+]
+
+VERIFIED_TIDAL_ROCKFALL_PASSES: List[Dict[str, Any]] = [
+    {
+        "id": "PASS_PEN_Y_PASS",
+        "name": "Pen-y-Pass (A4086 Llanberis Pass Summit, 359m)",
+        "coords": [-4.0212, 53.0796],
+        "plainBadge": "DANGEROUS MOUNTAIN PASS",
+        "plainSummary": "Exposed highland road pass prone to severe wind gusts, ice, snowdrifts, and scree runoff.",
+        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
+        "metric": "359m Elevation | Severe Wind & Ice Exposure",
+        "action": "Verify winter road status and carry cold-weather survival gear before transit.",
+    },
+    {
+        "id": "PASS_CRIMEA_A470",
+        "name": "Bwlch y Gorddinan / Crimea Pass (A470, 385m)",
+        "coords": [-3.9272, 53.0052],
+        "plainBadge": "SNOW & WHITEOUT PASS",
+        "plainSummary": "High A470 mountain pass linking Blaenau Ffestiniog and Dolwyddelan; frequent snow/whiteout closure.",
+        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
+        "metric": "385m Elevation | Snow & Whiteout Pinch",
+        "action": "Expect rapid whiteout in winter storms; use lower coastal A487 diversion if closed.",
+    },
+    {
+        "id": "PASS_BWLCH_Y_GROES",
+        "name": "Bwlch y Groes (Hellfire Pass, 545m)",
+        "coords": [-3.6586, 52.7852],
+        "plainBadge": "STEEP HAIRPIN PASS",
+        "plainSummary": "Highest public tarmac mountain pass in Wales with extreme gradients and winter ice hazards.",
+        "categoryLabel": "EXTREME GRADIENT PASS",
+        "metric": "545m Elevation | 20%+ Steep Hairpins",
+        "action": "Avoid in snow, ice, or high-sided vehicles; divert via A494/A470.",
+    },
+    {
+        "id": "PASS_GOSPEL_PASS",
+        "name": "Gospel Pass (Black Mountains Summit, 549m)",
+        "coords": [-3.0894, 51.9992],
+        "plainBadge": "EXPOSED HIGH PASS",
+        "plainSummary": "Single-track exposed ridge road between Hay-on-Wye and Llanthony; blocked early by snowdrifts.",
+        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
+        "metric": "549m Elevation | Single-Track Exposed Ridge",
+        "action": "Do not attempt in snow or gale warnings; use A465/A438 valley perimeter.",
+    },
+    {
+        "id": "PASS_ABERGWESYN_DEVILS_STAIRCASE",
+        "name": "Abergwesyn Pass & Devil's Staircase (480m)",
+        "coords": [-3.6885, 52.1325],
+        "plainBadge": "STEEP HAIRPIN PASS",
+        "plainSummary": "Remote Cambrian mountain pass with 25% hairpin gradients, unfenced drops, and zero mobile signal.",
+        "categoryLabel": "REMOTE MOUNTAIN PASS",
+        "metric": "480m Elevation | 25% Gradient + No Signal",
+        "action": "Check weather and daylight before crossing; no winter gritting.",
+    },
+    {
+        "id": "PASS_STOREY_ARMS_A470",
+        "name": "Storey Arms / Cefn Crew Summit (A470 Beacons, 440m)",
+        "coords": [-3.4735, 51.8712],
+        "plainBadge": "SNOW & WHITEOUT PASS",
+        "plainSummary": "Primary North-South A470 watershed crossing across Bannau Brycheiniog; prone to snow and fog.",
+        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
+        "metric": "440m Elevation | Primary Beacons Watershed",
+        "action": "Monitor Traffic Wales winter cameras; divert via A40/A465 if blocked.",
+    },
+    {
+        "id": "PASS_RHIGOS_A4061",
+        "name": "Rhigos Mountain Pass (A4061, 490m)",
+        "coords": [-3.5485, 51.7115],
+        "plainBadge": "ROCKFALL & ICE ROAD",
+        "plainSummary": "Steep South Wales escarpment pass subject to ice, low cloud, and slope slippage.",
+        "categoryLabel": "ESCARPMENT ROAD HAZARD",
+        "metric": "490m Elevation | Steep Escarpment & Ice",
+        "action": "Use A465/A4059 valley route during freeze-thaw or severe gale alerts.",
+    },
+    {
+        "id": "PASS_BLACK_MOUNTAIN_A4069",
+        "name": "Black Mountain Pass (A4069 Brynamman - Llangadog, 493m)",
+        "coords": [-3.8342, 51.8845],
+        "plainBadge": "STEEP HAIRPIN PASS",
+        "plainSummary": "Exposed western Beacons mountain road with tight hairpins, unfenced sheep, and sudden fog.",
+        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
+        "metric": "493m Elevation | Exposed Hairpins & Fog",
+        "action": "Reduce speed in low cloud; avoid in ice or snow warnings.",
+    },
+    {
+        "id": "TIDAL_SULLY_ISLAND_CAUSEWAY",
+        "name": "Sully Island Tidal Causeway Cutoff",
+        "coords": [-3.1975, 51.3965],
+        "plainBadge": "TIDE CUT-OFF CAUSEWAY",
+        "plainSummary": "Fast-rising Bristol Channel tidal race submerges the reef causeway twice daily.",
+        "categoryLabel": "TIDAL STRANDING HAZARD",
+        "metric": "14m+ Spring Tidal Range | Rapid Cutoff",
+        "action": "Cross only within 2 hours either side of published Cardiff low water.",
+    },
+    {
+        "id": "TIDAL_WORMS_HEAD_CAUSEWAY",
+        "name": "Worm's Head (Rhossili) Tidal Causeway Cutoff",
+        "coords": [-4.3215, 51.5648],
+        "plainBadge": "FAST TIDE CAUSEWAY",
+        "plainSummary": "Rocky tidal causeway on Gower tip cut off for ~5 hours every tide cycle with strong currents.",
+        "categoryLabel": "TIDAL STRANDING HAZARD",
+        "metric": "2.5h Window Either Side of Low Water",
+        "action": "Check National Trust / coastguard tide board at Rhossili before crossing.",
+    },
+    {
+        "id": "TIDAL_YNYS_LLANDDWYN_NEWBOROUGH",
+        "name": "Ynys Llanddwyn & Cefni Estuary Fast Tide Hazard",
+        "coords": [-4.4135, 53.1382],
+        "plainBadge": "FAST TIDE HAZARD",
+        "plainSummary": "Incoming Menai/Caernarfon Bar tides flood low sandbars rapidly around Llanddwyn and Traeth Melynog.",
+        "categoryLabel": "COASTAL TIDAL HAZARD",
+        "metric": "Fast Incoming Sandbar Tide | Anglesey",
+        "action": "Stay off outer sandbars on a rising tide; call 999 Coastguard if cut off.",
+    },
+    {
+        "id": "TIDAL_NEWGALE_PEBBLE_BANK",
+        "name": "Newgale Coastal Road (A487) Wave Overtopping Pinch",
+        "coords": [-5.1285, 51.8495],
+        "plainBadge": "WAVE OVERTOPPING ROAD",
+        "plainSummary": "Low-lying A487 causeway behind shingle bank frequently closed by storm surge and pebble overtopping.",
+        "categoryLabel": "COASTAL STORM SURGE PINCH",
+        "metric": "A487 Storm Surge & Shingle Overtopping",
+        "action": "Divert inland via Roch/Camrose during high spring tides and SW gales.",
+    },
+    {
+        "id": "TIDAL_TRAETH_MAWR_SANDS",
+        "name": "Traeth Bach & Dwyryd Estuary Quicksand / Fast Tide",
+        "coords": [-4.1155, 52.9225],
+        "plainBadge": "QUICKSAND & FAST TIDE",
+        "plainSummary": "Shifting estuary channels, soft mud/quicksand, and rapid tidal bore near Porthmadog.",
+        "categoryLabel": "ESTUARY TIDAL & QUICKSAND HAZARD",
+        "metric": "Shifting Channels & Rapid Tidal Bore",
+        "action": "Never cross estuary sands on foot; use Pont Briwet / A487.",
+    },
+    {
+        "id": "ROCKFALL_PENMAENMAWR_A55",
+        "name": "Penmaenmawr & Pen-y-Clip Headland Rockfall Pinch (A55)",
+        "coords": [-3.9415, 53.2665],
+        "plainBadge": "ROCKFALL & ICE ROAD",
+        "plainSummary": "Steep coastal cliff corridor carrying the A55 North Wales trunk road; exposed to rockfall and sea spray.",
+        "categoryLabel": "COASTAL CLIFF & TRUNK PINCH",
+        "metric": "A55 Coastal Cliff Corridor | Rockfall Risk",
+        "action": "Observe contraflow/tunnel closures during heavy rain or coastal gales.",
+    },
+]
+
 # ==============================================================================
 # 3-RING THREAT CLOUD ZONES ACROSS EXTREME, HIGH, AND MODERATE TIERS
 # categoryLabel values align 1:1 with ThreatCloudPopover.tsx & TacticalMap.tsx
@@ -1105,10 +1315,31 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
                 "plainBadge": "EXPOSED MOUNTAIN PASS",
                 "plainSummary": "High-elevation road pass exposed to wind, ice, and snowdrifts.",
                 "categoryLabel": "HIGHLAND ROAD PINCH POINT",
-                "accentColor": "#FFB800",
-                "threatWeight": 4.0,
+                "accentColor": "#FF3B30",
+                "threatWeight": 7.5,
                 "primaryMetric": f"Elevation Pinch Point{ele_note}",
                 "operationalAction": "Check weather and road status before crossing.",
+            },
+        }
+    if tags.get("man_made") == "monitoring_station" and (
+        tags.get("monitoring:air_quality") == "yes"
+        or tags.get("monitoring:particulate_matter") == "yes"
+        or "air" in str(tags.get("name", "")).lower()
+    ):
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"HAZARDS_{raw_id}",
+                "name": tags.get("name", "Environmental Air & Smoke Sensor"),
+                "category": "hazards",
+                "plainBadge": "AIR & SMOKE SENSOR",
+                "plainSummary": "Continuous atmospheric particulate and smoke monitoring telemetry station.",
+                "categoryLabel": "AIR QUALITY & SMOKE TELEMETRY",
+                "accentColor": "#FF3B30",
+                "threatWeight": 6.5,
+                "primaryMetric": "Particulate & Smoke Telemetry",
+                "operationalAction": "Monitor smoke plume and air quality alerts during wildfires or industrial incidents.",
             },
         }
     return None
@@ -1339,6 +1570,42 @@ def build_baseline_features() -> List[Dict[str, Any]]:
                 "threatWeight": 5.0,
                 "primaryMetric": g["metric"],
                 "operationalAction": g["action"],
+            },
+        })
+
+    for sensor in VERIFIED_AIR_SMOKE_SENSORS:
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": sensor["coords"]},
+            "properties": {
+                "id": sensor["id"],
+                "name": sensor["name"],
+                "category": "hazards",
+                "plainBadge": "AIR & SMOKE SENSOR",
+                "plainSummary": sensor["plainSummary"],
+                "categoryLabel": "DEFRA / NRW AIR TELEMETRY",
+                "accentColor": "#FF3B30",
+                "threatWeight": 6.5,
+                "primaryMetric": sensor["metric"],
+                "operationalAction": sensor["action"],
+            },
+        })
+
+    for haz in VERIFIED_TIDAL_ROCKFALL_PASSES:
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": haz["coords"]},
+            "properties": {
+                "id": haz["id"],
+                "name": haz["name"],
+                "category": "hazards",
+                "plainBadge": haz["plainBadge"],
+                "plainSummary": haz["plainSummary"],
+                "categoryLabel": haz["categoryLabel"],
+                "accentColor": "#FF3B30",
+                "threatWeight": 8.0,
+                "primaryMetric": haz["metric"],
+                "operationalAction": haz["action"],
             },
         })
 
