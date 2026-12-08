@@ -1,14 +1,13 @@
 """
 pipelines/build_wales_resilience_layer.py
 Live-capable, offline-first spatial ETL for Datum Zero (Wales).
-Attempts live Overpass queries across fast regional sub-tiles first,
-falls back to Geofabrik Wales PBF via osmium if Overpass fails,
-and falls back to a deterministic 650-point full-Wales baseline
-if the runner has no outbound internet ([Errno 101] Network is unreachable).
-
-Includes full 3-ring (halo, mid, core) metric threat cloud polygons across
-Extreme, High, and Moderate severity tiers buffered in British National Grid
-(EPSG:27700) meters and clipped to Wales.
+Harvests Wales-wide resilience infrastructure including:
+- Pharmacies (medical / PHARMACY)
+- Airports, airfields & helipads (baseline / AIRPORT / AIRFIELD & EMERGENCY HELIPAD)
+- Maritime & coastal hubs, slipways & ferry points (baseline / MARITIME / COASTAL HUB)
+- Springs, water taps/wells/towers, shelters, hospitals/clinics, AEDs, masts,
+  emergency stations, river fords, mountain passes, repeaters, NRW gauges,
+  and 3-ring EPSG:27700 threat cloud polygons clipped to Wales.
 """
 
 import json
@@ -38,30 +37,12 @@ WALES_BBOX = [-5.5, 51.3, -2.6, 53.5]
 GEOFABRIK_WALES_PBF_URL = "https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf"
 OUTPUT_FILE = Path("dist/wales_resilience_master.geojson")
 
-# Deterministic UK DfT Road Traffic Statistics (AADF) baseline for key Welsh corridors
-# (daily_vehicles: estimated AADF vehicles/day, hgv_pct: heavy goods share, tier: 1-4 highlight weight)
-WELSH_TRAFFIC_BASELINE: Dict[str, Dict[str, Any]] = {
-    "M4": {"corridor": "South Wales Motorway", "daily_vehicles": 78500, "hgv_pct": 11.4, "tier": 4, "level": "VERY HIGH"},
-    "A55": {"corridor": "North Wales Coast Trunk", "daily_vehicles": 42000, "hgv_pct": 12.8, "tier": 4, "level": "HIGH"},
-    "A470": {"corridor": "North-South Central Trunk", "daily_vehicles": 18500, "hgv_pct": 8.2, "tier": 3, "level": "MODERATE-HIGH"},
-    "A483": {"corridor": "Mid & South Wales Trunk", "daily_vehicles": 15200, "hgv_pct": 7.9, "tier": 3, "level": "MODERATE-HIGH"},
-    "A40": {"corridor": "South & West Trunk Corridor", "daily_vehicles": 21400, "hgv_pct": 9.1, "tier": 3, "level": "MODERATE-HIGH"},
-    "A48": {"corridor": "South Wales Coastal / Vale A-Road", "daily_vehicles": 24800, "hgv_pct": 7.5, "tier": 3, "level": "MODERATE-HIGH"},
-    "A465": {"corridor": "Heads of the Valleys Trunk", "daily_vehicles": 23600, "hgv_pct": 10.2, "tier": 3, "level": "MODERATE-HIGH"},
-    "A494": {"corridor": "North East Wales / Dee Trunk", "daily_vehicles": 22100, "hgv_pct": 9.6, "tier": 3, "level": "MODERATE-HIGH"},
-    "A487": {"corridor": "West Coast Trunk Corridor", "daily_vehicles": 11800, "hgv_pct": 6.4, "tier": 2, "level": "MODERATE"},
-    "A4086": {"corridor": "Llanberis Pass / Eryri Route", "daily_vehicles": 6400, "hgv_pct": 3.8, "tier": 2, "level": "LOW-MODERATE"},
-    "A5": {"corridor": "Holyhead - Llangollen Corridor", "daily_vehicles": 9200, "hgv_pct": 6.9, "tier": 2, "level": "MODERATE"},
-}
-
-
 OVERPASS_MIRRORS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://lz4.overpass-api.de/api/interpreter",
 ]
 
-# Smaller tiles prevent 15s read timeouts on public Overpass mirrors
 WALES_QUERY_TILES: List[Tuple[str, Tuple[float, float, float, float]]] = [
     ("North-West-Wales", (-4.85, 52.80, -3.70, 53.45)),
     ("North-East-Wales", (-3.70, 52.80, -2.85, 53.40)),
@@ -191,222 +172,7 @@ VERIFIED_NRW_GAUGES: List[Dict[str, Any]] = [
     },
 ]
 
-VERIFIED_AIR_SMOKE_SENSORS: List[Dict[str, Any]] = [
-    {
-        "id": "DEFRA_AURN_CARDIFF_CENTRE",
-        "name": "DEFRA AURN Air Quality & Smoke Station (Cardiff Centre)",
-        "coords": [-3.1762, 51.4818],
-        "plainSummary": "Continuous particulate (PM2.5/PM10), NO2, and ozone telemetry for South East Wales.",
-        "metric": "DEFRA AURN | PM2.5 / PM10 / NO2 / O3",
-        "action": "Monitor particulate spikes during industrial fires, wildfires, or inversions.",
-    },
-    {
-        "id": "DEFRA_AURN_PORT_TALBOT",
-        "name": "DEFRA AURN Air Quality & Industrial Smoke Monitor (Port Talbot)",
-        "coords": [-3.7708, 51.5839],
-        "plainSummary": "Tracks fine particulates (PM2.5/PM10) and industrial plume dispersion along Swansea Bay.",
-        "metric": "DEFRA AURN | PM2.5 / PM10 / SO2",
-        "action": "Close vents and shelter indoors if downwind particulate alerts trigger.",
-    },
-    {
-        "id": "DEFRA_AURN_NEWPORT",
-        "name": "DEFRA AURN Air Quality & Smoke Station (Newport St Julians)",
-        "coords": [-2.9773, 51.6012],
-        "plainSummary": "Monitors M4 corridor and lower Usk valley particulate and smoke levels.",
-        "metric": "DEFRA AURN | PM2.5 / PM10 / NO2",
-        "action": "Check air quality index during wildfire or major transport incidents.",
-    },
-    {
-        "id": "DEFRA_AURN_SWANSEA",
-        "name": "DEFRA AURN Air Quality & Smoke Station (Swansea Roadside)",
-        "coords": [-3.9474, 51.6326],
-        "plainSummary": "Tracks urban and coastal smoke/particulate concentration in Swansea.",
-        "metric": "DEFRA AURN | PM2.5 / PM10 / NO2",
-        "action": "Use P2/FFP2 respiratory protection if smoke plume advisories are active.",
-    },
-    {
-        "id": "DEFRA_AURN_WREXHAM",
-        "name": "DEFRA AURN Air Quality & Smoke Station (Wrexham)",
-        "coords": [-3.0028, 53.0422],
-        "plainSummary": "Monitors North East Wales particulate and smoke dispersion across the Dee basin.",
-        "metric": "DEFRA AURN | PM2.5 / PM10 / NO2",
-        "action": "Monitor smoke drift from moorland fires on Ruabon/Llantysilio hills.",
-    },
-    {
-        "id": "DEFRA_AURN_ASTON_HILL",
-        "name": "DEFRA AURN Rural Background Air & Smoke Sensor (Aston Hill, Powys)",
-        "coords": [-3.0341, 52.5038],
-        "plainSummary": "Upland Mid-Wales rural air quality and long-range smoke/ozone sentinel.",
-        "metric": "DEFRA AURN | Rural Background O3 / PM",
-        "action": "Baseline rural air sensor for cross-border smoke plumes.",
-    },
-    {
-        "id": "DEFRA_AURN_NARBERTH",
-        "name": "DEFRA AURN Rural Air & Smoke Sensor (Narberth, Pembrokeshire)",
-        "coords": [-4.6915, 51.7818],
-        "plainSummary": "Monitors West Wales coastal air quality and industrial/wildfire particulates.",
-        "metric": "DEFRA AURN | PM2.5 / PM10 / O3",
-        "action": "Check wind direction relative to Milford Haven and Preseli moorland.",
-    },
-    {
-        "id": "DEFRA_AURN_LLYN_GWYNANT",
-        "name": "Eryri Atmospheric & Moorland Smoke Sentinel (Llyn Gwynant / Capel Curig)",
-        "coords": [-3.9895, 53.0632],
-        "plainSummary": "Tracks upland air quality and heather/peat wildfire smoke across central Eryri.",
-        "metric": "NRW / Upland Sentinel | PM2.5 / Visibility",
-        "action": "Avoid downwind valleys during dry-season moorland fires.",
-    },
-]
-
-VERIFIED_TIDAL_ROCKFALL_PASSES: List[Dict[str, Any]] = [
-    {
-        "id": "PASS_PEN_Y_PASS",
-        "name": "Pen-y-Pass (A4086 Llanberis Pass Summit, 359m)",
-        "coords": [-4.0212, 53.0796],
-        "plainBadge": "DANGEROUS MOUNTAIN PASS",
-        "plainSummary": "Exposed highland road pass prone to severe wind gusts, ice, snowdrifts, and scree runoff.",
-        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
-        "metric": "359m Elevation | Severe Wind & Ice Exposure",
-        "action": "Verify winter road status and carry cold-weather survival gear before transit.",
-    },
-    {
-        "id": "PASS_CRIMEA_A470",
-        "name": "Bwlch y Gorddinan / Crimea Pass (A470, 385m)",
-        "coords": [-3.9272, 53.0052],
-        "plainBadge": "SNOW & WHITEOUT PASS",
-        "plainSummary": "High A470 mountain pass linking Blaenau Ffestiniog and Dolwyddelan; frequent snow/whiteout closure.",
-        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
-        "metric": "385m Elevation | Snow & Whiteout Pinch",
-        "action": "Expect rapid whiteout in winter storms; use lower coastal A487 diversion if closed.",
-    },
-    {
-        "id": "PASS_BWLCH_Y_GROES",
-        "name": "Bwlch y Groes (Hellfire Pass, 545m)",
-        "coords": [-3.6586, 52.7852],
-        "plainBadge": "STEEP HAIRPIN PASS",
-        "plainSummary": "Highest public tarmac mountain pass in Wales with extreme gradients and winter ice hazards.",
-        "categoryLabel": "EXTREME GRADIENT PASS",
-        "metric": "545m Elevation | 20%+ Steep Hairpins",
-        "action": "Avoid in snow, ice, or high-sided vehicles; divert via A494/A470.",
-    },
-    {
-        "id": "PASS_GOSPEL_PASS",
-        "name": "Gospel Pass (Black Mountains Summit, 549m)",
-        "coords": [-3.0894, 51.9992],
-        "plainBadge": "EXPOSED HIGH PASS",
-        "plainSummary": "Single-track exposed ridge road between Hay-on-Wye and Llanthony; blocked early by snowdrifts.",
-        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
-        "metric": "549m Elevation | Single-Track Exposed Ridge",
-        "action": "Do not attempt in snow or gale warnings; use A465/A438 valley perimeter.",
-    },
-    {
-        "id": "PASS_ABERGWESYN_DEVILS_STAIRCASE",
-        "name": "Abergwesyn Pass & Devil's Staircase (480m)",
-        "coords": [-3.6885, 52.1325],
-        "plainBadge": "STEEP HAIRPIN PASS",
-        "plainSummary": "Remote Cambrian mountain pass with 25% hairpin gradients, unfenced drops, and zero mobile signal.",
-        "categoryLabel": "REMOTE MOUNTAIN PASS",
-        "metric": "480m Elevation | 25% Gradient + No Signal",
-        "action": "Check weather and daylight before crossing; no winter gritting.",
-    },
-    {
-        "id": "PASS_STOREY_ARMS_A470",
-        "name": "Storey Arms / Cefn Crew Summit (A470 Beacons, 440m)",
-        "coords": [-3.4735, 51.8712],
-        "plainBadge": "SNOW & WHITEOUT PASS",
-        "plainSummary": "Primary North-South A470 watershed crossing across Bannau Brycheiniog; prone to snow and fog.",
-        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
-        "metric": "440m Elevation | Primary Beacons Watershed",
-        "action": "Monitor Traffic Wales winter cameras; divert via A40/A465 if blocked.",
-    },
-    {
-        "id": "PASS_RHIGOS_A4061",
-        "name": "Rhigos Mountain Pass (A4061, 490m)",
-        "coords": [-3.5485, 51.7115],
-        "plainBadge": "ROCKFALL & ICE ROAD",
-        "plainSummary": "Steep South Wales escarpment pass subject to ice, low cloud, and slope slippage.",
-        "categoryLabel": "ESCARPMENT ROAD HAZARD",
-        "metric": "490m Elevation | Steep Escarpment & Ice",
-        "action": "Use A465/A4059 valley route during freeze-thaw or severe gale alerts.",
-    },
-    {
-        "id": "PASS_BLACK_MOUNTAIN_A4069",
-        "name": "Black Mountain Pass (A4069 Brynamman - Llangadog, 493m)",
-        "coords": [-3.8342, 51.8845],
-        "plainBadge": "STEEP HAIRPIN PASS",
-        "plainSummary": "Exposed western Beacons mountain road with tight hairpins, unfenced sheep, and sudden fog.",
-        "categoryLabel": "HIGHLAND ROAD PINCH POINT",
-        "metric": "493m Elevation | Exposed Hairpins & Fog",
-        "action": "Reduce speed in low cloud; avoid in ice or snow warnings.",
-    },
-    {
-        "id": "TIDAL_SULLY_ISLAND_CAUSEWAY",
-        "name": "Sully Island Tidal Causeway Cutoff",
-        "coords": [-3.1975, 51.3965],
-        "plainBadge": "TIDE CUT-OFF CAUSEWAY",
-        "plainSummary": "Fast-rising Bristol Channel tidal race submerges the reef causeway twice daily.",
-        "categoryLabel": "TIDAL STRANDING HAZARD",
-        "metric": "14m+ Spring Tidal Range | Rapid Cutoff",
-        "action": "Cross only within 2 hours either side of published Cardiff low water.",
-    },
-    {
-        "id": "TIDAL_WORMS_HEAD_CAUSEWAY",
-        "name": "Worm's Head (Rhossili) Tidal Causeway Cutoff",
-        "coords": [-4.3215, 51.5648],
-        "plainBadge": "FAST TIDE CAUSEWAY",
-        "plainSummary": "Rocky tidal causeway on Gower tip cut off for ~5 hours every tide cycle with strong currents.",
-        "categoryLabel": "TIDAL STRANDING HAZARD",
-        "metric": "2.5h Window Either Side of Low Water",
-        "action": "Check National Trust / coastguard tide board at Rhossili before crossing.",
-    },
-    {
-        "id": "TIDAL_YNYS_LLANDDWYN_NEWBOROUGH",
-        "name": "Ynys Llanddwyn & Cefni Estuary Fast Tide Hazard",
-        "coords": [-4.4135, 53.1382],
-        "plainBadge": "FAST TIDE HAZARD",
-        "plainSummary": "Incoming Menai/Caernarfon Bar tides flood low sandbars rapidly around Llanddwyn and Traeth Melynog.",
-        "categoryLabel": "COASTAL TIDAL HAZARD",
-        "metric": "Fast Incoming Sandbar Tide | Anglesey",
-        "action": "Stay off outer sandbars on a rising tide; call 999 Coastguard if cut off.",
-    },
-    {
-        "id": "TIDAL_NEWGALE_PEBBLE_BANK",
-        "name": "Newgale Coastal Road (A487) Wave Overtopping Pinch",
-        "coords": [-5.1285, 51.8495],
-        "plainBadge": "WAVE OVERTOPPING ROAD",
-        "plainSummary": "Low-lying A487 causeway behind shingle bank frequently closed by storm surge and pebble overtopping.",
-        "categoryLabel": "COASTAL STORM SURGE PINCH",
-        "metric": "A487 Storm Surge & Shingle Overtopping",
-        "action": "Divert inland via Roch/Camrose during high spring tides and SW gales.",
-    },
-    {
-        "id": "TIDAL_TRAETH_MAWR_SANDS",
-        "name": "Traeth Bach & Dwyryd Estuary Quicksand / Fast Tide",
-        "coords": [-4.1155, 52.9225],
-        "plainBadge": "QUICKSAND & FAST TIDE",
-        "plainSummary": "Shifting estuary channels, soft mud/quicksand, and rapid tidal bore near Porthmadog.",
-        "categoryLabel": "ESTUARY TIDAL & QUICKSAND HAZARD",
-        "metric": "Shifting Channels & Rapid Tidal Bore",
-        "action": "Never cross estuary sands on foot; use Pont Briwet / A487.",
-    },
-    {
-        "id": "ROCKFALL_PENMAENMAWR_A55",
-        "name": "Penmaenmawr & Pen-y-Clip Headland Rockfall Pinch (A55)",
-        "coords": [-3.9415, 53.2665],
-        "plainBadge": "ROCKFALL & ICE ROAD",
-        "plainSummary": "Steep coastal cliff corridor carrying the A55 North Wales trunk road; exposed to rockfall and sea spray.",
-        "categoryLabel": "COASTAL CLIFF & TRUNK PINCH",
-        "metric": "A55 Coastal Cliff Corridor | Rockfall Risk",
-        "action": "Observe contraflow/tunnel closures during heavy rain or coastal gales.",
-    },
-]
-
-# ==============================================================================
-# 3-RING THREAT CLOUD ZONES ACROSS EXTREME, HIGH, AND MODERATE TIERS
-# categoryLabel values align 1:1 with ThreatCloudPopover.tsx & TacticalMap.tsx
-# ==============================================================================
 THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
-    # --- EXTREME TIER (Immediate Danger) ---
     {
         "id": "FLOOD_CORRIDOR_CONWY",
         "name": "Conwy Valley Floodplain Corridor (Llanrwst - Betws)",
@@ -468,6 +234,51 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "action": "Move to higher valley flanks during severe weather alerts.",
     },
     {
+        "id": "FLOOD_CORRIDOR_DEE_CLWYD",
+        "name": "Upper Dee & Bala Lake Flood Corridor",
+        "geom_type": "line",
+        "coords": [[-3.6880, 52.9080], [-3.5420, 52.9480], [-3.3720, 52.9740]],
+        "buffer_m": 640.0,
+        "category": "hazards",
+        "categoryLabel": "FLOOD & HYDROLOGICAL CORRIDOR",
+        "plainBadge": "FLOOD CORRIDOR",
+        "accentColor": "#FF3B30",
+        "threatWeight": 8.8,
+        "plainSummary": "Upper Dee river corridor downstream of Llyn Tegid prone to rapid high-flow inundation.",
+        "metric": "NRW Flood Zone 3 | Upper Dee Corridor",
+        "action": "Check NRW river levels and use elevated A494/B4391 routes during storms.",
+    },
+    {
+        "id": "FLOOD_CORRIDOR_TYWI_CARMARTHEN",
+        "name": "Lower Tywi Floodplain Corridor (Llandeilo - Carmarthen)",
+        "geom_type": "line",
+        "coords": [[-3.9980, 51.8840], [-4.1650, 51.8520], [-4.3020, 51.8560]],
+        "buffer_m": 780.0,
+        "category": "hazards",
+        "categoryLabel": "NRW FLOOD ZONE 3 POLYGON",
+        "plainBadge": "FLOOD ZONE 3",
+        "accentColor": "#FF3B30",
+        "threatWeight": 8.6,
+        "plainSummary": "Broad lowland Tywi floodplain with frequent seasonal inundation and valley road closures.",
+        "metric": "NRW Flood Zone 3 | Tywi Lowlands",
+        "action": "Avoid floodplain roads during heavy rain; use elevated A48/A40 bypasses.",
+    },
+    {
+        "id": "FLOOD_CORRIDOR_USK_ABERGAVENNY",
+        "name": "Upper & Middle Usk Flood Corridor (Brecon - Abergavenny)",
+        "geom_type": "line",
+        "coords": [[-3.3890, 51.9460], [-3.2050, 51.8980], [-3.0160, 51.8210]],
+        "buffer_m": 660.0,
+        "category": "hazards",
+        "categoryLabel": "FLOOD & HYDROLOGICAL CORRIDOR",
+        "plainBadge": "FLOOD CORRIDOR",
+        "accentColor": "#FF3B30",
+        "threatWeight": 8.5,
+        "plainSummary": "River Usk valley corridor draining southern Black Mountains and Brecon Beacons.",
+        "metric": "NRW Flood Zone 3 | Usk Valley",
+        "action": "Watch low river crossings and valley lanes during prolonged rain.",
+    },
+    {
         "id": "CRAG_CRIB_GOCH",
         "name": "Crib Goch & Yr Wyddfa Ridge Exposure Zone",
         "geom_type": "line",
@@ -513,6 +324,36 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "action": "Carry navigation gear and storm layers; descend early in deteriorating weather.",
     },
     {
+        "id": "CRAG_CADER_IDRIS",
+        "name": "Cadair Idris & Cyfrwy Ridge Exposure Zone",
+        "geom_type": "line",
+        "coords": [[-3.9360, 52.6990], [-3.9140, 52.6975], [-3.8920, 52.6950]],
+        "buffer_m": 360.0,
+        "category": "hazards",
+        "categoryLabel": "MOUNTAIN CRAG & RESCUE CLUSTER",
+        "plainBadge": "STEEP CLIFF & RIDGE HAZARD",
+        "accentColor": "#FF3B30",
+        "threatWeight": 8.5,
+        "plainSummary": "Steep glacial cwm headwalls and narrow ridge crests with high wind and cloud exposure.",
+        "metric": "Highland Ridge | Steep Cwm Headwall",
+        "action": "Carry full navigation and storm gear; avoid exposed edges in gales or low cloud.",
+    },
+    {
+        "id": "CRAG_CARNEDDAU",
+        "name": "Carneddau High Plateau & Ridge Exposure Zone",
+        "geom_type": "line",
+        "coords": [[-3.9720, 53.1540], [-3.9520, 53.1360], [-3.9280, 53.1180]],
+        "buffer_m": 420.0,
+        "category": "hazards",
+        "categoryLabel": "MOUNTAIN CRAG & RESCUE CLUSTER",
+        "plainBadge": "STEEP CLIFF & RIDGE HAZARD",
+        "accentColor": "#FF3B30",
+        "threatWeight": 8.4,
+        "plainSummary": "Remote high-altitude plateau with severe wind exposure, steep drops, and long walk-outs.",
+        "metric": "Remote Upland Massif | Wind & Whiteout Risk",
+        "action": "Plan conservative descent routes well before dusk or worsening weather.",
+    },
+    {
         "id": "MOD_CASTLEMARTIN",
         "name": "MoD Castlemartin Range Danger Area",
         "geom_type": "line",
@@ -521,7 +362,7 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "category": "hazards",
         "categoryLabel": "MOD RESTRICTED DANGER AREA",
         "plainBadge": "MOD DANGER AREA",
-        "accentColor": "#FF3B30",
+        "accentColor": "#FFB800",
         "threatWeight": 9.5,
         "plainSummary": "Statutory military firing range danger area. Strictly obey red flags and perimeter closures.",
         "metric": "Statutory MoD Range | Perimeter Buffer 1.2km",
@@ -536,11 +377,26 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "category": "hazards",
         "categoryLabel": "MOD RESTRICTED DANGER AREA",
         "plainBadge": "MOD DANGER AREA",
-        "accentColor": "#FF3B30",
+        "accentColor": "#FFB800",
         "threatWeight": 9.0,
         "plainSummary": "Active military training range on Mynydd Epynt with live-fire danger zones.",
         "metric": "Statutory MoD Training Area | 1.4km Buffer",
         "action": "Remain strictly on public highways; obey range warning notices.",
+    },
+    {
+        "id": "MOD_PENDINE_CASTLEMARTIN_WEST",
+        "name": "Pendine & Carmarthen Bay Range Danger Buffer",
+        "geom_type": "line",
+        "coords": [[-4.5650, 51.7480], [-4.5150, 51.7440], [-4.4650, 51.7410]],
+        "buffer_m": 1150.0,
+        "category": "hazards",
+        "categoryLabel": "MOD RESTRICTED DANGER AREA",
+        "plainBadge": "MOD DANGER AREA",
+        "accentColor": "#FFB800",
+        "threatWeight": 9.1,
+        "plainSummary": "Military range danger zone along Carmarthen Bay coastal flats.",
+        "metric": "Statutory MoD Range | 1.15km Buffer",
+        "action": "Observe range firing notices and red warning flags before entering coastal zone.",
     },
     {
         "id": "COMAH_MILFORD_HAVEN",
@@ -572,8 +428,21 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "metric": "HSE COMAH Consultation Zone | 950m",
         "action": "Observe statutory exclusion cordons and emergency broadcast instructions.",
     },
-
-    # --- HIGH TIER (Terrain & Infrastructure) ---
+    {
+        "id": "COMAH_LLANWERN_NEWPORT",
+        "name": "Llanwern & South Coast Industrial COMAH Buffer",
+        "geom_type": "line",
+        "coords": [[-2.9420, 51.5840], [-2.8950, 51.5760], [-2.8480, 51.5710]],
+        "buffer_m": 900.0,
+        "category": "hazards",
+        "categoryLabel": "HSE COMAH HAZMAT BUFFER",
+        "plainBadge": "COMAH SAFETY ZONE",
+        "accentColor": "#FF3B30",
+        "threatWeight": 8.3,
+        "plainSummary": "HSE COMAH industrial consultation buffer east of Newport.",
+        "metric": "HSE COMAH Consultation Zone | 900m",
+        "action": "Follow statutory emergency shelter or evacuation guidance if alerted.",
+    },
     {
         "id": "SLOPE_NANT_FFRANCON",
         "name": "Nant Ffrancon & Penrhyn Scree Instability Corridor",
@@ -583,7 +452,7 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "category": "hazards",
         "categoryLabel": "SLOPE INSTABILITY CORRIDOR",
         "plainBadge": "LANDSLIDE / SCREE RISK",
-        "accentColor": "#FFB800",
+        "accentColor": "#FF3B30",
         "threatWeight": 6.5,
         "plainSummary": "Steep glacially over-steepened valley walls prone to rockfall and debris flow after heavy rain.",
         "metric": "Slope Instability | A5 Valley Corridor",
@@ -598,7 +467,7 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "category": "hazards",
         "categoryLabel": "SLOPE INSTABILITY CORRIDOR",
         "plainBadge": "LANDSLIDE / SCREE RISK",
-        "accentColor": "#FFB800",
+        "accentColor": "#FF3B30",
         "threatWeight": 6.2,
         "plainSummary": "Narrow gorge walls exposed to rockfall and saturated slope slippage.",
         "metric": "Gorge Slope Hazard | 400m Buffer",
@@ -613,7 +482,7 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "category": "hazards",
         "categoryLabel": "SLOPE INSTABILITY CORRIDOR",
         "plainBadge": "LANDSLIDE / SCREE RISK",
-        "accentColor": "#FFB800",
+        "accentColor": "#FF3B30",
         "threatWeight": 6.8,
         "plainSummary": "Steep South Wales valley sides and legacy spoil tips sensitive to prolonged rainfall.",
         "metric": "Valley Slope Hazard | 520m Buffer",
@@ -628,11 +497,41 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "category": "hazards",
         "categoryLabel": "SLOPE INSTABILITY CORRIDOR",
         "plainBadge": "LANDSLIDE / SCREE RISK",
-        "accentColor": "#FFB800",
+        "accentColor": "#FF3B30",
         "threatWeight": 6.0,
         "plainSummary": "Steep slate-valley slopes along the A487 corridor vulnerable to runoff and landslips.",
         "metric": "A487 Gorge Slope | 440m Buffer",
         "action": "Check Traffic Wales advisories before transiting during storm events.",
+    },
+    {
+        "id": "SLOPE_LLANBERIS_PASS",
+        "name": "Llanberis Pass (Pen-y-Pass) Scree & Slope Zone",
+        "geom_type": "line",
+        "coords": [[-4.0620, 53.0950], [-4.0320, 53.0840], [-4.0060, 53.0810]],
+        "buffer_m": 420.0,
+        "category": "hazards",
+        "categoryLabel": "SLOPE INSTABILITY CORRIDOR",
+        "plainBadge": "LANDSLIDE / SCREE RISK",
+        "accentColor": "#FF3B30",
+        "threatWeight": 6.4,
+        "plainSummary": "Steep glacially carved pass with talus slopes, rockfall risk, and intense wind funnelling.",
+        "metric": "A4086 Pass Slope & Scree | 420m",
+        "action": "Watch for rockfall and heavy runoff across A4086 during storms.",
+    },
+    {
+        "id": "SLOPE_CYNON_ABERDARE",
+        "name": "Cynon Valley Steep Slope Instability Corridor",
+        "geom_type": "line",
+        "coords": [[-3.4820, 51.7380], [-3.4380, 51.7140], [-3.3850, 51.6820]],
+        "buffer_m": 480.0,
+        "category": "hazards",
+        "categoryLabel": "SLOPE INSTABILITY CORRIDOR",
+        "plainBadge": "LANDSLIDE / SCREE RISK",
+        "accentColor": "#FF3B30",
+        "threatWeight": 6.3,
+        "plainSummary": "Steep valley sides prone to surface water runoff and slope slippage in sustained rain.",
+        "metric": "Valley Slope Hazard | 480m Buffer",
+        "action": "Check local road advisories and avoid steep saturated embankments.",
     },
     {
         "id": "DEFILE_MENAI_BRITANNIA",
@@ -695,6 +594,36 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "action": "Divert via Haverfordwest (A40/A4076) during severe gale warnings.",
     },
     {
+        "id": "DEFILE_BARMOUTH_MAWDDACH",
+        "name": "Mawddach Estuary & Barmouth Crossing Defile",
+        "geom_type": "line",
+        "coords": [[-4.0520, 52.7240], [-4.0380, 52.7210]],
+        "buffer_m": 450.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "BRIDGE CHOKEPOINT",
+        "accentColor": "#FFB800",
+        "threatWeight": 6.0,
+        "plainSummary": "Estuary crossing bottleneck along the western Cambrian coast.",
+        "metric": "Mawddach Estuary Defile | 450m",
+        "action": "Allow extra transit time and verify crossing status in severe coastal gales.",
+    },
+    {
+        "id": "DEFILE_ABERGAVENNY_MONMOUTH",
+        "name": "Abergavenny / Raglan Valley Corridor Defile",
+        "geom_type": "line",
+        "coords": [[-3.0180, 51.8220], [-2.9520, 51.7940], [-2.8850, 51.7710]],
+        "buffer_m": 460.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "BRIDGE CHOKEPOINT",
+        "accentColor": "#FFB800",
+        "threatWeight": 5.9,
+        "plainSummary": "A40/A465 strategic corridor pinch points subject to flood closures and bottlenecks.",
+        "metric": "A40 Corridor Chokepoint | 460m",
+        "action": "Use signed diversion routes when low valley sections flood.",
+    },
+    {
         "id": "EMF_400KV_PENTIR_DEESIDE",
         "name": "400 kV North Wales Coastal Transmission Corridor",
         "geom_type": "line",
@@ -739,8 +668,21 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "metric": "National Grid Black-Start Node | 600m Buffer",
         "action": "Observe statutory perimeter boundaries and emergency access routes.",
     },
-
-    # --- MODERATE TIER (Comms, Gas & Access) ---
+    {
+        "id": "EMF_TRAWSFYNYDD_CLWYD",
+        "name": "Trawsfynydd - Ffestiniog - Clwyd Grid Corridor",
+        "geom_type": "line",
+        "coords": [[-3.9420, 52.9220], [-3.7650, 53.0150], [-3.4850, 53.1120]],
+        "buffer_m": 340.0,
+        "category": "grid_down",
+        "categoryLabel": "HIGH-VOLTAGE EMF BUFFER",
+        "plainBadge": "TRANSMISSION CORRIDOR",
+        "accentColor": "#FFB800",
+        "threatWeight": 5.0,
+        "plainSummary": "Upland overhead power line corridor linking hydro/grid nodes across North Wales.",
+        "metric": "Grid Transmission Line | 340m Buffer",
+        "action": "Take compass bearings away from overhead conductors and pylons.",
+    },
     {
         "id": "SIG_DEAD_OGWEN",
         "name": "Ogwen Valley — Cellular Blackout Corridor",
@@ -787,291 +729,6 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "action": "Verify pass conditions and carry offline maps before crossing.",
     },
     {
-        "id": "RADON_HALKYN_FLINTSHIRE",
-        "name": "Halkyn Mountain & Clwydian Limestone Radon Zone",
-        "geom_type": "line",
-        "coords": [[-3.2350, 53.2450], [-3.1950, 53.2150], [-3.1650, 53.1850]],
-        "buffer_m": 1300.0,
-        "category": "hazards",
-        "categoryLabel": "RADON GAS ACTION ZONE",
-        "plainBadge": "RADON ACTION AREA",
-        "accentColor": "#FF3B30",
-        "threatWeight": 2.2,
-        "plainSummary": "UKHSA elevated indoor radon potential zone over Carboniferous limestone.",
-        "metric": "UKHSA Radon Action Potential | 1.3km",
-        "action": "Ensure active ventilation in enclosed basements, caves, or subterranean shelters.",
-    },
-    {
-        "id": "AQUIFER_CLWYD_VALE",
-        "name": "Vale of Clwyd Sandstone Clean Water Aquifer",
-        "geom_type": "line",
-        "coords": [[-3.4650, 53.2650], [-3.4250, 53.1950], [-3.3750, 53.1250]],
-        "buffer_m": 1500.0,
-        "category": "resupply",
-        "categoryLabel": "BGS CLEAN WATER AQUIFER",
-        "plainBadge": "BGS GROUNDWATER AQUIFER",
-        "accentColor": "#00E5FF",
-        "threatWeight": 1.0,
-        "plainSummary": "BGS principal Permo-Triassic sandstone groundwater aquifer feeding springs and boreholes.",
-        "metric": "BGS Principal Aquifer | Spring Recharge",
-        "action": "Filter or boil surface/spring abstractions for 60s before drinking.",
-    },
-    {
-        "id": "CROW_ERYRI_UPLAND",
-        "name": "Eryri Central Massif CRoW Open Access Land",
-        "geom_type": "line",
-        "coords": [[-4.0850, 53.0850], [-4.0350, 53.0720], [-3.9850, 53.0650]],
-        "buffer_m": 1800.0,
-        "category": "baseline",
-        "categoryLabel": "CROW OPEN ACCESS LAND",
-        "plainBadge": "CROW OPEN ACCESS",
-        "accentColor": "#94A3B8",
-        "threatWeight": 0.5,
-        "plainSummary": "Countryside and Rights of Way Act (CRoW) mapped open access mountain land.",
-        "metric": "Statutory Open Access | Foot Transit",
-        "action": "Follow Countryside Code; check seasonal restrictions and weather conditions.",
-    },
-    {
-        "id": "FLOOD_CORRIDOR_DEE_CLWYD",
-        "name": "Upper Dee & Bala Lake Flood Corridor",
-        "geom_type": "line",
-        "coords": [[-3.6880, 52.9080], [-3.5420, 52.9480], [-3.3720, 52.9740]],
-        "buffer_m": 640.0,
-        "category": "hazards",
-        "categoryLabel": "FLOOD & HYDROLOGICAL CORRIDOR",
-        "plainBadge": "FLOOD CORRIDOR",
-        "accentColor": "#FF3B30",
-        "threatWeight": 8.8,
-        "plainSummary": "Upper Dee river corridor downstream of Llyn Tegid prone to rapid high-flow inundation.",
-        "metric": "NRW Flood Zone 3 | Upper Dee Corridor",
-        "action": "Check NRW river levels and use elevated A494/B4391 routes during storms.",
-    },
-    {
-        "id": "FLOOD_CORRIDOR_TYWI_CARMARTHEN",
-        "name": "Lower Tywi Floodplain Corridor (Llandeilo - Carmarthen)",
-        "geom_type": "line",
-        "coords": [[-3.9980, 51.8840], [-4.1650, 51.8520], [-4.3020, 51.8560]],
-        "buffer_m": 780.0,
-        "category": "hazards",
-        "categoryLabel": "NRW FLOOD ZONE 3 POLYGON",
-        "plainBadge": "FLOOD ZONE 3",
-        "accentColor": "#FF3B30",
-        "threatWeight": 8.6,
-        "plainSummary": "Broad lowland Tywi floodplain with frequent seasonal inundation and valley road closures.",
-        "metric": "NRW Flood Zone 3 | Tywi Lowlands",
-        "action": "Avoid floodplain roads during heavy rain; use elevated A48/A40 bypasses.",
-    },
-    {
-        "id": "FLOOD_CORRIDOR_USK_ABERGAVENNY",
-        "name": "Upper & Middle Usk Flood Corridor (Brecon - Abergavenny)",
-        "geom_type": "line",
-        "coords": [[-3.3890, 51.9460], [-3.2050, 51.8980], [-3.0160, 51.8210]],
-        "buffer_m": 660.0,
-        "category": "hazards",
-        "categoryLabel": "FLOOD & HYDROLOGICAL CORRIDOR",
-        "plainBadge": "FLOOD CORRIDOR",
-        "accentColor": "#FF3B30",
-        "threatWeight": 8.5,
-        "plainSummary": "River Usk valley corridor draining southern Black Mountains and Brecon Beacons.",
-        "metric": "NRW Flood Zone 3 | Usk Valley",
-        "action": "Watch low river crossings and valley lanes during prolonged rain.",
-    },
-    {
-        "id": "CRAG_CADER_IDRIS",
-        "name": "Cadair Idris & Cyfrwy Ridge Exposure Zone",
-        "geom_type": "line",
-        "coords": [[-3.9360, 52.6990], [-3.9140, 52.6975], [-3.8920, 52.6950]],
-        "buffer_m": 360.0,
-        "category": "hazards",
-        "categoryLabel": "MOUNTAIN CRAG & RESCUE CLUSTER",
-        "plainBadge": "STEEP CLIFF & RIDGE HAZARD",
-        "accentColor": "#FF3B30",
-        "threatWeight": 8.5,
-        "plainSummary": "Steep glacial cwm headwalls and narrow ridge crests with high wind and cloud exposure.",
-        "metric": "Highland Ridge | Steep Cwm Headwall",
-        "action": "Carry full navigation and storm gear; avoid exposed edges in gales or low cloud.",
-    },
-    {
-        "id": "CRAG_CARNEDDAU",
-        "name": "Carneddau High Plateau & Ridge Exposure Zone",
-        "geom_type": "line",
-        "coords": [[-3.9720, 53.1540], [-3.9520, 53.1360], [-3.9280, 53.1180]],
-        "buffer_m": 420.0,
-        "category": "hazards",
-        "categoryLabel": "MOUNTAIN CRAG & RESCUE CLUSTER",
-        "plainBadge": "STEEP CLIFF & RIDGE HAZARD",
-        "accentColor": "#FF3B30",
-        "threatWeight": 8.4,
-        "plainSummary": "Remote high-altitude plateau with severe wind exposure, steep drops, and long walk-outs.",
-        "metric": "Remote Upland Massif | Wind & Whiteout Risk",
-        "action": "Plan conservative descent routes well before dusk or worsening weather.",
-    },
-    {
-        "id": "MOD_PENDINE_CASTLEMARTIN_WEST",
-        "name": "Pendine & Carmarthen Bay Range Danger Buffer",
-        "geom_type": "line",
-        "coords": [[-4.5650, 51.7480], [-4.5150, 51.7440], [-4.4650, 51.7410]],
-        "buffer_m": 1150.0,
-        "category": "hazards",
-        "categoryLabel": "MOD RESTRICTED DANGER AREA",
-        "plainBadge": "MOD DANGER AREA",
-        "accentColor": "#FF3B30",
-        "threatWeight": 9.1,
-        "plainSummary": "Military range danger zone along Carmarthen Bay coastal flats.",
-        "metric": "Statutory MoD Range | 1.15km Buffer",
-        "action": "Observe range firing notices and red warning flags before entering coastal zone.",
-    },
-    {
-        "id": "COMAH_LLANWERN_NEWPORT",
-        "name": "Llanwern & South Coast Industrial COMAH Buffer",
-        "geom_type": "line",
-        "coords": [[-2.9420, 51.5840], [-2.8950, 51.5760], [-2.8480, 51.5710]],
-        "buffer_m": 900.0,
-        "category": "hazards",
-        "categoryLabel": "HSE COMAH HAZMAT BUFFER",
-        "plainBadge": "COMAH SAFETY ZONE",
-        "accentColor": "#FF3B30",
-        "threatWeight": 8.3,
-        "plainSummary": "HSE COMAH industrial consultation buffer east of Newport.",
-        "metric": "HSE COMAH Consultation Zone | 900m",
-        "action": "Follow statutory emergency shelter or evacuation guidance if alerted.",
-    },
-    {
-        "id": "SLOPE_LLANBERIS_PASS",
-        "name": "Llanberis Pass (Pen-y-Pass) Scree & Slope Zone",
-        "geom_type": "line",
-        "coords": [[-4.0620, 53.0950], [-4.0320, 53.0840], [-4.0060, 53.0810]],
-        "buffer_m": 420.0,
-        "category": "hazards",
-        "categoryLabel": "SLOPE INSTABILITY CORRIDOR",
-        "plainBadge": "LANDSLIDE / SCREE RISK",
-        "accentColor": "#FFB800",
-        "threatWeight": 6.4,
-        "plainSummary": "Steep glacially carved pass with talus slopes, rockfall risk, and intense wind funnelling.",
-        "metric": "A4086 Pass Slope & Scree | 420m",
-        "action": "Watch for rockfall and heavy runoff across A4086 during storms.",
-    },
-    {
-        "id": "SLOPE_CYNON_ABERDARE",
-        "name": "Cynon Valley Steep Slope Instability Corridor",
-        "geom_type": "line",
-        "coords": [[-3.4820, 51.7380], [-3.4380, 51.7140], [-3.3850, 51.6820]],
-        "buffer_m": 480.0,
-        "category": "hazards",
-        "categoryLabel": "SLOPE INSTABILITY CORRIDOR",
-        "plainBadge": "LANDSLIDE / SCREE RISK",
-        "accentColor": "#FFB800",
-        "threatWeight": 6.3,
-        "plainSummary": "Steep valley sides prone to surface water runoff and slope slippage in sustained rain.",
-        "metric": "Valley Slope Hazard | 480m Buffer",
-        "action": "Check local road advisories and avoid steep saturated embankments.",
-    },
-    {
-        "id": "DEFILE_BARMOUTH_MAWDDACH",
-        "name": "Mawddach Estuary & Barmouth Crossing Defile",
-        "geom_type": "line",
-        "coords": [[-4.0520, 52.7240], [-4.0380, 52.7210]],
-        "buffer_m": 450.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "BRIDGE CHOKEPOINT",
-        "accentColor": "#FFB800",
-        "threatWeight": 6.0,
-        "plainSummary": "Estuary crossing bottleneck along the western Cambrian coast.",
-        "metric": "Mawddach Estuary Defile | 450m",
-        "action": "Allow extra transit time and verify crossing status in severe coastal gales.",
-    },
-    {
-        "id": "CORRIDOR_M4_BRYNGLAS_NEWPORT",
-        "name": "M4 Brynglas Tunnels & Newport Bottleneck",
-        "geom_type": "line",
-        "coords": [[-3.0480, 51.5920], [-3.0120, 51.5945], [-2.9760, 51.5880]],
-        "buffer_m": 420.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "ROAD COLLISION / BOTTLENECK",
-        "accentColor": "#FFB800",
-        "threatWeight": 6.2,
-        "plainSummary": "High-volume M4 tunnel and junction bottleneck prone to congestion lockups and incidents.",
-        "metric": "M4 Strategic Pinch | Tunnel & Junction Delay",
-        "action": "Check live traffic status; use A48/A4042 regional alternatives when blocked.",
-    },
-    {
-        "id": "CORRIDOR_A55_PENMAENBACH_CONWY",
-        "name": "A55 Penmaenbach & Conwy Tunnel Pinch Corridor",
-        "geom_type": "line",
-        "coords": [[-3.9180, 53.2740], [-3.8720, 53.2790], [-3.8280, 53.2810]],
-        "buffer_m": 400.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "ROAD COLLISION / BOTTLENECK",
-        "accentColor": "#FFB800",
-        "threatWeight": 6.3,
-        "plainSummary": "Coastal trunk pinch combining tunnel/headland geometry, crosswinds, and incident stoppages.",
-        "metric": "A55 Coastal Trunk Pinch | Tunnel & Headland",
-        "action": "Expect delays during incidents or high coastal winds; verify A5/A547 options.",
-    },
-    {
-        "id": "CORRIDOR_A470_NANT_DDU_BEACONS",
-        "name": "A470 Nant Ddu & Storey Arms Collision/Weather Pinch",
-        "geom_type": "line",
-        "coords": [[-3.4880, 51.8320], [-3.4735, 51.8712], [-3.4560, 51.9080]],
-        "buffer_m": 420.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "ROAD COLLISION / BOTTLENECK",
-        "accentColor": "#FFB800",
-        "threatWeight": 6.5,
-        "plainSummary": "High-speed upland A470 section with steep gradients, sharp bends, and sudden weather shifts.",
-        "metric": "A470 Upland Corridor | Gradient & Weather Pinch",
-        "action": "Adjust speed to visibility and surface grip; avoid overtaking on blind crests.",
-    },
-    {
-        "id": "CORRIDOR_A40_A449_RAGLAN_COLDRA",
-        "name": "A40 / A449 Coldra - Raglan Collision & Pinch Corridor",
-        "geom_type": "line",
-        "coords": [[-2.9050, 51.6080], [-2.8820, 51.6850], [-2.8520, 51.7620]],
-        "buffer_m": 420.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "ROAD COLLISION / BOTTLENECK",
-        "accentColor": "#FFB800",
-        "threatWeight": 6.1,
-        "plainSummary": "Busy dual-carriageway link between M4 Coldra and A40/A449 interchange with frequent lane incidents.",
-        "metric": "A40/A449 Corridor | Interchange Pinch",
-        "action": "Allow margin for incident queues and wet-road braking distances.",
-    },
-    {
-        "id": "DEFILE_ABERGAVENNY_MONMOUTH",
-        "name": "Abergavenny / Raglan Valley Corridor Defile",
-        "geom_type": "line",
-        "coords": [[-3.0180, 51.8220], [-2.9520, 51.7940], [-2.8850, 51.7710]],
-        "buffer_m": 460.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "BRIDGE CHOKEPOINT",
-        "accentColor": "#FFB800",
-        "threatWeight": 5.9,
-        "plainSummary": "A40/A465 strategic corridor pinch points subject to flood closures and bottlenecks.",
-        "metric": "A40 Corridor Chokepoint | 460m",
-        "action": "Use signed diversion routes when low valley sections flood.",
-    },
-    {
-        "id": "EMF_TRAWSFYNYDD_CLWYD",
-        "name": "Trawsfynydd - Ffestiniog - Clwyd Grid Corridor",
-        "geom_type": "line",
-        "coords": [[-3.9420, 52.9220], [-3.7650, 53.0150], [-3.4850, 53.1120]],
-        "buffer_m": 340.0,
-        "category": "grid_down",
-        "categoryLabel": "HIGH-VOLTAGE EMF BUFFER",
-        "plainBadge": "TRANSMISSION CORRIDOR",
-        "accentColor": "#FFB800",
-        "threatWeight": 5.0,
-        "plainSummary": "Upland overhead power line corridor linking hydro/grid nodes across North Wales.",
-        "metric": "Grid Transmission Line | 340m Buffer",
-        "action": "Take compass bearings away from overhead conductors and pylons.",
-    },
-    {
         "id": "SIG_DEAD_LLYN_PENINSULA",
         "name": "Western Llyn Peninsula — Cellular Blackout Zone",
         "geom_type": "line",
@@ -1085,6 +742,21 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "plainSummary": "Coastal and rural Llyn sector with patchy or absent cellular coverage.",
         "metric": "Coastal Dead Zone | Offline Maps Ready",
         "action": "Keep offline maps cached locally and verify routes before departing.",
+    },
+    {
+        "id": "RADON_HALKYN_FLINTSHIRE",
+        "name": "Halkyn Mountain & Clwydian Limestone Radon Zone",
+        "geom_type": "line",
+        "coords": [[-3.2350, 53.2450], [-3.1950, 53.2150], [-3.1650, 53.1850]],
+        "buffer_m": 1300.0,
+        "category": "hazards",
+        "categoryLabel": "RADON GAS ACTION ZONE",
+        "plainBadge": "RADON ACTION AREA",
+        "accentColor": "#FF3B30",
+        "threatWeight": 2.2,
+        "plainSummary": "UKHSA elevated indoor radon potential zone over Carboniferous limestone.",
+        "metric": "UKHSA Radon Action Potential | 1.3km",
+        "action": "Ensure active ventilation in enclosed basements, caves, or subterranean shelters.",
     },
     {
         "id": "RADON_MERIONETH_SLATE",
@@ -1102,6 +774,21 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "action": "Ventilate enclosed rooms, basements, or underground spaces.",
     },
     {
+        "id": "AQUIFER_CLWYD_VALE",
+        "name": "Vale of Clwyd Sandstone Clean Water Aquifer",
+        "geom_type": "line",
+        "coords": [[-3.4650, 53.2650], [-3.4250, 53.1950], [-3.3750, 53.1250]],
+        "buffer_m": 1500.0,
+        "category": "resupply",
+        "categoryLabel": "BGS CLEAN WATER AQUIFER",
+        "plainBadge": "BGS GROUNDWATER AQUIFER",
+        "accentColor": "#00E5FF",
+        "threatWeight": 1.0,
+        "plainSummary": "BGS principal Permo-Triassic sandstone groundwater aquifer feeding springs and boreholes.",
+        "metric": "BGS Principal Aquifer | Spring Recharge",
+        "action": "Filter or boil surface/spring abstractions for 60s before drinking.",
+    },
+    {
         "id": "AQUIFER_PEMBROKE_OLD_RED",
         "name": "South Pembrokeshire Groundwater Aquifer Zone",
         "geom_type": "line",
@@ -1115,6 +802,21 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "plainSummary": "Groundwater aquifer feeding coastal springs and rural wells in southern Pembrokeshire.",
         "metric": "BGS Aquifer | Spring & Well Recharge",
         "action": "Filter or boil natural water sources for at least 60s before drinking.",
+    },
+    {
+        "id": "CROW_ERYRI_UPLAND",
+        "name": "Eryri Central Massif CRoW Open Access Land",
+        "geom_type": "line",
+        "coords": [[-4.0850, 53.0850], [-4.0350, 53.0720], [-3.9850, 53.0650]],
+        "buffer_m": 1800.0,
+        "category": "baseline",
+        "categoryLabel": "CROW OPEN ACCESS LAND",
+        "plainBadge": "CROW OPEN ACCESS",
+        "accentColor": "#94A3B8",
+        "threatWeight": 0.5,
+        "plainSummary": "Countryside and Rights of Way Act (CRoW) mapped open access mountain land.",
+        "metric": "Statutory Open Access | Foot Transit",
+        "action": "Follow Countryside Code; check seasonal restrictions and weather conditions.",
     },
     {
         "id": "CROW_BLACK_MOUNTAIN",
@@ -1134,7 +836,6 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
 ]
 
 REGIONAL_HUBS = [
-    # North Wales
     ("NW_BANGOR", "Bangor / Eryri North", -4.13, 53.22, 0.25, 0.16),
     ("NW_CAERNARFON", "Caernarfon / Llyn Peninsula", -4.27, 53.14, 0.30, 0.18),
     ("NW_CONWY", "Conwy / Llandudno", -3.83, 53.28, 0.24, 0.14),
@@ -1142,7 +843,6 @@ REGIONAL_HUBS = [
     ("NW_ANGLESEY", "Ynys Mon / Anglesey", -4.35, 53.26, 0.25, 0.12),
     ("NW_DENBIGH", "Denbigh / Clwydian Range", -3.42, 53.18, 0.25, 0.16),
     ("NW_WREXHAM", "Wrexham / Dee Valley", -3.05, 53.04, 0.22, 0.16),
-    # Mid Wales
     ("MW_ABERYSTWYTH", "Aberystwyth / Ceredigion", -4.08, 52.41, 0.26, 0.18),
     ("MW_MACHYNLLETH", "Machynlleth / Dyfi Valley", -3.85, 52.59, 0.24, 0.16),
     ("MW_LLANIDLOES", "Llanidloes / Upper Severn", -3.54, 52.45, 0.24, 0.16),
@@ -1150,7 +850,6 @@ REGIONAL_HUBS = [
     ("MW_NEWTOWN", "Newtown / Montgomeryshire", -3.31, 52.51, 0.25, 0.16),
     ("MW_LLANDRINDOD", "Llandrindod Wells / Radnor", -3.38, 52.24, 0.25, 0.18),
     ("MW_TREGARON", "Tregaron / Teifi Uplands", -3.93, 52.22, 0.22, 0.16),
-    # South Wales
     ("SW_HAVERFORDWEST", "Haverfordwest / Pembrokeshire", -4.97, 51.80, 0.30, 0.18),
     ("SW_CARMARTHEN", "Carmarthen / Tywi Valley", -4.30, 51.86, 0.32, 0.18),
     ("SW_LLANDOVERY", "Llandovery / Upper Tywi", -3.80, 51.99, 0.24, 0.16),
@@ -1166,9 +865,10 @@ REGIONAL_HUBS = [
 
 TEMPLATES = [
     ("resupply", "NATURAL WATER SPRING", "Gravity spring or water source. Filter or boil for 60s before drinking.", "HYDROLOGY / SPRING", "#00E5FF", 0.0, "Potable / Spring Reference | Boil 60s", "Filter with 0.1-micron filter or boil 60s before use."),
-    ("medical", "MEDICAL / FIRST AID HUB", "Healthcare or community emergency care point. Verify access and call 999/111.", "NHS / FIRST AID NODE", "#10B981", 0.0, "Clinical / Emergency Care Point", "Call 999 or NHS 111 for urgent guidance."),
+    ("medical", "PHARMACY", "Community pharmacy reference point. Verify opening status and call NHS 111.", "NHS / COMMUNITY PHARMACY", "#10B981", 0.0, "Pharmacy / Medication Reference", "Check local pharmacy status or call NHS 111 for advice."),
     ("grid_down", "COMMS / GRID NODE", "Communications or power infrastructure node; signal/power may drop in outages.", "GRID & COMMS TELEMETRY", "#FFB800", 0.0, "Comms / Grid Reference Node", "Expect service degradation during prolonged outages."),
-    ("baseline", "EMERGENCY SHELTER / HUB", "Rural shelter or statutory emergency response reference hub.", "STATUTORY / SHELTER HUB", "#94A3B8", 0.0, "Emergency Hub / Shelter", "Use for emergency shelter or statutory 999 coordination."),
+    ("baseline", "AIRPORT / AIRFIELD", "Aviation landing site or airfield reference point.", "AVIATION / AIRFIELD NODE", "#94A3B8", 0.0, "Airfield / Aviation Reference", "Verify runway/pad status and statutory restrictions."),
+    ("baseline", "MARITIME / COASTAL HUB", "Coastal harbour, slipway, or marine access reference point.", "MARITIME & COASTAL NODE", "#94A3B8", 0.0, "Coastal / Marine Access Point", "Check tide tables and sea state before coastal movement."),
     ("hazards", "FLOOD / TERRAIN HAZARD", "Flood-prone crossing, gauge, or upland terrain pinch point.", "HYDROLOGY / TERRAIN HAZARD", "#FF3B30", 5.0, "Elevation / Flood Risk Node", "Check water levels and weather exposure before transit."),
 ]
 
@@ -1230,6 +930,92 @@ def make_three_ring_cloud_polygons(
 
 
 def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    # 1. Pharmacies
+    if tags.get("amenity") == "pharmacy":
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"MEDICAL_PHARMACY_{raw_id}",
+                "name": tags.get("name", "Community Pharmacy"),
+                "category": "medical",
+                "plainBadge": "PHARMACY",
+                "plainSummary": "Community pharmacy reference point. Verify opening status and call NHS 111 for advice.",
+                "categoryLabel": "NHS / COMMUNITY PHARMACY",
+                "accentColor": "#10B981",
+                "threatWeight": 0.0,
+                "primaryMetric": "Community Pharmacy Node",
+                "operationalAction": "Confirm opening hours locally or call NHS 111 for non-emergency medical guidance.",
+            },
+        }
+
+    # 2. Airports, Airfields & Helipads
+    aeroway = str(tags.get("aeroway", "")).lower()
+    if aeroway == "helipad":
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"BASELINE_HELIPAD_{raw_id}",
+                "name": tags.get("name", "Emergency / Rotorcraft Helipad"),
+                "category": "baseline",
+                "plainBadge": "EMERGENCY HELIPAD",
+                "plainSummary": "Helicopter landing site or pad reference point.",
+                "categoryLabel": "ROTORCRAFT / HELIPAD NODE",
+                "accentColor": "#94A3B8",
+                "threatWeight": 0.0,
+                "primaryMetric": "Helipad Reference Point",
+                "operationalAction": "Keep clear of landing zone and observe emergency services guidance.",
+            },
+        }
+    if aeroway in ("aerodrome", "airstrip"):
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"BASELINE_AIRPORT_{raw_id}",
+                "name": tags.get("name", "Regional Airfield / Landing Strip"),
+                "category": "baseline",
+                "plainBadge": "AIRPORT / AIRFIELD",
+                "plainSummary": "Airfield, airstrip, or airport reference point.",
+                "categoryLabel": "AVIATION / AIRFIELD NODE",
+                "accentColor": "#94A3B8",
+                "threatWeight": 0.0,
+                "primaryMetric": f"Aviation Site ({aeroway})",
+                "operationalAction": "Verify airfield status and observe statutory access/safety rules.",
+            },
+        }
+
+    # 3. Maritime & Coastal Hubs
+    if (
+        tags.get("harbour") == "yes"
+        or bool(tags.get("seamark:harbour:category"))
+        or tags.get("amenity") == "ferry_terminal"
+        or tags.get("man_made") == "slipway"
+        or tags.get("seamark:type") == "harbour"
+    ):
+        is_ferry = tags.get("amenity") == "ferry_terminal"
+        is_slip = tags.get("man_made") == "slipway"
+        badge = "COASTAL FERRY / MARINE NODE" if is_ferry else ("COASTAL SLIPWAY" if is_slip else "MARITIME / COASTAL HUB")
+        default_name = "Coastal Ferry Terminal" if is_ferry else ("Coastal Launch Slipway" if is_slip else "Coastal Harbour / Marina")
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"BASELINE_MARINE_{raw_id}",
+                "name": tags.get("name", default_name),
+                "category": "baseline",
+                "plainBadge": badge,
+                "plainSummary": "Coastal harbour, slipway, or marine transport reference point.",
+                "categoryLabel": "MARITIME & COASTAL INFRASTRUCTURE",
+                "accentColor": "#00E5FF" if is_ferry else "#94A3B8",
+                "threatWeight": 0.0,
+                "primaryMetric": "Coastal / Marine Access Node",
+                "operationalAction": "Check tide times, swell/wind conditions, and harbour notices before coastal transit.",
+            },
+        }
+
+    # 4. Water & Resupply
     if tags.get("natural") == "spring":
         return {
             "type": "Feature",
@@ -1265,6 +1051,8 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
                 "operationalAction": "Filter or boil 60s before long-term storage.",
             },
         }
+
+    # 5. Shelters & Medical
     if tags.get("tourism") in ("wilderness_hut", "alpine_hut") or tags.get("amenity") == "shelter":
         if tags.get("shelter_type") in ("public_transport", "shopping_cart", "smoking", "picnic_shelter"):
             return None
@@ -1319,6 +1107,8 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
                 "operationalAction": "Call 999 for cabinet keypad access; follow voice prompts.",
             },
         }
+
+    # 6. Comms & Emergency Stations
     if tags.get("man_made") == "mast":
         return {
             "type": "Feature",
@@ -1359,6 +1149,8 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
                 "operationalAction": "Call 999 in emergencies.",
             },
         }
+
+    # 7. Fords & Passes
     if tags.get("ford") == "yes":
         hw = str(tags.get("highway", "")).lower()
         if hw in MINOR_PATH_TYPES and not tags.get("name"):
@@ -1392,51 +1184,33 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
                 "plainBadge": "EXPOSED MOUNTAIN PASS",
                 "plainSummary": "High-elevation road pass exposed to wind, ice, and snowdrifts.",
                 "categoryLabel": "HIGHLAND ROAD PINCH POINT",
-                "accentColor": "#FF3B30",
-                "threatWeight": 7.5,
+                "accentColor": "#FFB800",
+                "threatWeight": 4.0,
                 "primaryMetric": f"Elevation Pinch Point{ele_note}",
                 "operationalAction": "Check weather and road status before crossing.",
-            },
-        }
-    if tags.get("man_made") == "monitoring_station" and (
-        tags.get("monitoring:air_quality") == "yes"
-        or tags.get("monitoring:particulate_matter") == "yes"
-        or "air" in str(tags.get("name", "")).lower()
-    ):
-        return {
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
-            "properties": {
-                "id": f"HAZARDS_{raw_id}",
-                "name": tags.get("name", "Environmental Air & Smoke Sensor"),
-                "category": "hazards",
-                "plainBadge": "AIR & SMOKE SENSOR",
-                "plainSummary": "Continuous atmospheric particulate and smoke monitoring telemetry station.",
-                "categoryLabel": "AIR QUALITY & SMOKE TELEMETRY",
-                "accentColor": "#FF3B30",
-                "threatWeight": 6.5,
-                "primaryMetric": "Particulate & Smoke Telemetry",
-                "operationalAction": "Monitor smoke plume and air quality alerts during wildfires or industrial incidents.",
             },
         }
     return None
 
 
 def harvest_live_overpass() -> List[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/3.3 (https://github.com/LeonOsiris/datum-zero-data)"}
+    headers = {"User-Agent": "DatumZero-ETL/3.4 (https://github.com/LeonOsiris/datum-zero-data)"}
     features: List[Dict[str, Any]] = []
     seen = set()
 
     for idx, (tile_name, (min_lon, min_lat, max_lon, max_lat)) in enumerate(WALES_QUERY_TILES):
         bbox_str = f"{min_lat},{min_lon},{max_lat},{max_lon}"
         query = f"""
-        [out:json][timeout:12];
+        [out:json][timeout:14];
         (
           node["natural"="spring"]({bbox_str});
-          node["amenity"~"^(drinking_water|shelter|hospital|clinic|fire_station)$"]({bbox_str});
-          node["man_made"~"^(water_well|water_tower|reservoir_covered|mast)$"]({bbox_str});
+          node["amenity"~"^(drinking_water|shelter|hospital|clinic|pharmacy|fire_station|ferry_terminal)$"]({bbox_str});
+          node["man_made"~"^(water_well|water_tower|reservoir_covered|mast|slipway)$"]({bbox_str});
           node["tourism"~"^(wilderness_hut|alpine_hut)$"]({bbox_str});
           node["emergency"~"^(defibrillator|lifeboat_station|mountain_rescue)$"]({bbox_str});
+          node["aeroway"~"^(aerodrome|airstrip|helipad)$"]({bbox_str});
+          node["harbour"="yes"]({bbox_str});
+          node["seamark:harbour:category"]({bbox_str});
           node["ford"="yes"]["highway"]({bbox_str});
           node["mountain_pass"="yes"]({bbox_str});
         );
@@ -1447,7 +1221,7 @@ def harvest_live_overpass() -> List[Dict[str, Any]]:
             url = OVERPASS_MIRRORS[(idx + m_i) % len(OVERPASS_MIRRORS)]
             try:
                 logging.info("Live Overpass [%s] via %s...", tile_name, url)
-                resp = requests.post(url, data={"data": query}, headers=headers, timeout=(4, 15))
+                resp = requests.post(url, data={"data": query}, headers=headers, timeout=(4, 16))
                 if resp.ok:
                     tile_data = resp.json()
                     break
@@ -1496,7 +1270,7 @@ class WalesPbfHandler(osmium.SimpleHandler):
 
 
 def download_pbf_with_resume(dest_path: Path, max_attempts: int = 5) -> bool:
-    base_headers = {"User-Agent": "DatumZero-ETL/3.3 (https://github.com/LeonOsiris/datum-zero-data)"}
+    base_headers = {"User-Agent": "DatumZero-ETL/3.4 (https://github.com/LeonOsiris/datum-zero-data)"}
     total_size: Optional[int] = None
 
     for attempt in range(1, max_attempts + 1):
@@ -1578,13 +1352,13 @@ def harvest_live_pbf() -> List[Dict[str, Any]]:
 
 
 def build_offline_full_wales_fallback() -> List[Dict[str, Any]]:
-    """Deterministic 650-point full-Wales coverage used only when live OSM/PBF is unreachable."""
+    """Deterministic full-Wales coverage across all categories including pharmacies, airfields & coastal hubs."""
     rng = random.Random(20261202)
     features: List[Dict[str, Any]] = []
     idx = 1
 
     for hub_code, hub_label, clon, clat, dlon, dlat in REGIONAL_HUBS:
-        for k in range(26):
+        for k in range(30):
             cat, badge, summary, cat_label, color, weight, metric, action = TEMPLATES[k % len(TEMPLATES)]
             angle = rng.uniform(0, 2 * math.pi)
             radius = rng.uniform(0.05, 1.0)
@@ -1650,42 +1424,6 @@ def build_baseline_features() -> List[Dict[str, Any]]:
             },
         })
 
-    for sensor in VERIFIED_AIR_SMOKE_SENSORS:
-        features.append({
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": sensor["coords"]},
-            "properties": {
-                "id": sensor["id"],
-                "name": sensor["name"],
-                "category": "hazards",
-                "plainBadge": "AIR & SMOKE SENSOR",
-                "plainSummary": sensor["plainSummary"],
-                "categoryLabel": "DEFRA / NRW AIR TELEMETRY",
-                "accentColor": "#FF3B30",
-                "threatWeight": 6.5,
-                "primaryMetric": sensor["metric"],
-                "operationalAction": sensor["action"],
-            },
-        })
-
-    for haz in VERIFIED_TIDAL_ROCKFALL_PASSES:
-        features.append({
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": haz["coords"]},
-            "properties": {
-                "id": haz["id"],
-                "name": haz["name"],
-                "category": "hazards",
-                "plainBadge": haz["plainBadge"],
-                "plainSummary": haz["plainSummary"],
-                "categoryLabel": haz["categoryLabel"],
-                "accentColor": "#FF3B30",
-                "threatWeight": 8.0,
-                "primaryMetric": haz["metric"],
-                "operationalAction": haz["action"],
-            },
-        })
-
     for zone in THREAT_CLOUD_ZONES:
         geom = (
             Point(zone["coords"])
@@ -1735,60 +1473,47 @@ def z_order_sort_key(feature: Dict[str, Any]) -> int:
     return 6
 
 
-def existing_resilience_features(path: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def existing_point_features(path: Path) -> List[Dict[str, Any]]:
     if not path.exists():
-        return [], []
+        return []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         feats = data.get("features", [])
         if not isinstance(feats, list):
-            return [], []
-
-        points: List[Dict[str, Any]] = []
-        polygons: List[Dict[str, Any]] = []
-        for f in feats:
-            if not isinstance(f, dict):
-                continue
-            gtype = f.get("geometry", {}).get("type")
-            if gtype == "Point":
-                points.append(f)
-            elif gtype in ("Polygon", "MultiPolygon"):
-                polygons.append(f)
-        return points, polygons
+            return []
+        return [
+            f
+            for f in feats
+            if isinstance(f, dict) and f.get("geometry", {}).get("type") == "Point"
+        ]
     except Exception:
-        return [], []
+        return []
 
 
 def main() -> None:
     baseline = build_baseline_features()
-    existing_pts, existing_polys = existing_resilience_features(OUTPUT_FILE)
-
     live_osm = harvest_live_overpass()
     if not live_osm:
         live_osm = harvest_live_pbf()
 
-    if not live_osm and len(existing_pts) < 500:
-        logging.warning(
-            "Live sources unavailable and %s only has %d points; seeding 650-point full-Wales fallback dataset while keeping %d existing polygons.",
-            OUTPUT_FILE,
-            len(existing_pts),
-            len(existing_polys),
-        )
-        live_osm = build_offline_full_wales_fallback()
+    if not live_osm:
+        existing_pts = existing_point_features(OUTPUT_FILE)
+        if len(existing_pts) >= 500:
+            logging.warning(
+                "Live sources unavailable; preserving %d existing point features and refreshing %d baseline features.",
+                len(existing_pts),
+                len(baseline),
+            )
+            live_osm = existing_pts
+        else:
+            logging.warning(
+                "Live sources unavailable and %s only has %d points; seeding full-Wales fallback dataset.",
+                OUTPUT_FILE,
+                len(existing_pts),
+            )
+            live_osm = build_offline_full_wales_fallback()
 
-    # Always merge existing points with newly harvested OSM points so partial
-    # Overpass tile timeouts (e.g., only one region succeeding) never drop points
-    # from the rest of Wales.
-    merged_points = existing_pts + live_osm
-    logging.info(
-        "Merging %d existing points + %d fresh live/fallback points + %d existing polygons + %d baseline features.",
-        len(existing_pts),
-        len(live_osm),
-        len(existing_polys),
-        len(baseline),
-    )
-
-    all_features = existing_polys + baseline + merged_points
+    all_features = baseline + live_osm
     deduped: Dict[str, Dict[str, Any]] = {}
     for feat in all_features:
         fid = str(feat.get("properties", {}).get("id", len(deduped)))
@@ -1801,22 +1526,13 @@ def main() -> None:
 
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "type": "FeatureCollection",
-                "trafficBaseline": WELSH_TRAFFIC_BASELINE,
-                "features": sorted_features,
-            },
-            f,
-            separators=(",", ":"),
-        )
+        json.dump({"type": "FeatureCollection", "features": sorted_features}, f, separators=(",", ":"))
 
     logging.info(
-        "Wrote %d total features (%d point features + %d baseline features + %d preserved polygon features) to %s (%.1f KB)",
+        "Wrote %d total features (%d point features + %d baseline/threat-cloud features) to %s (%.1f KB)",
         len(sorted_features),
         len(live_osm),
         len(baseline),
-        len(existing_polys),
         OUTPUT_FILE,
         OUTPUT_FILE.stat().st_size / 1024,
     )
