@@ -1,13 +1,9 @@
 """
 pipelines/build_wales_resilience_layer.py
-Live-capable, offline-first spatial ETL for Datum Zero (Wales).
-Harvests Wales-wide resilience infrastructure including:
-- Pharmacies (medical / PHARMACY)
-- Airports, airfields & helipads (baseline / AIRPORT / AIRFIELD & EMERGENCY HELIPAD)
-- Maritime & coastal hubs, slipways & ferry points (baseline / MARITIME / COASTAL HUB)
-- Springs, water taps/wells/towers, shelters, hospitals/clinics, AEDs, masts,
-  emergency stations, river fords, mountain passes, repeaters, NRW gauges,
-  and 3-ring EPSG:27700 threat cloud polygons clipped to Wales.
+Deterministic zero-token spatial ETL for Datum Zero (Wales).
+Populates Wales-wide resilience points, power/nuclear/chemical/marine/sea/pharmacy/aviation
+features, and 3-ring EPSG:27700 threat cloud polygons clipped to Wales while preserving
+existing point datasets when external endpoints are unreachable.
 """
 
 import json
@@ -169,6 +165,191 @@ VERIFIED_NRW_GAUGES: List[Dict[str, Any]] = [
         "plainSummary": "Tracks fast valley runoff at the Taff and Rhondda confluence.",
         "metric": "Alert: 2.60m | Severe: 3.50m | Taff/Rhondda",
         "action": "Watch low valley roads in heavy rain; use elevated bypasses where available.",
+    },
+]
+
+VERIFIED_INFRA_AND_SEA_NODES: List[Dict[str, Any]] = [
+    {
+        "id": "GRID_PWR_DINORWIG",
+        "name": "Dinorwig Pumped-Storage Hydro Station (Llanberis)",
+        "coords": [-4.1155, 53.1205],
+        "category": "grid_down",
+        "plainBadge": "POWER STATION",
+        "plainSummary": "Civil protection buffer for Dinorwig hydro-storage & tailrace discharge corridor.",
+        "categoryLabel": "POWER GENERATION & GRID BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 3.0,
+        "primaryMetric": "Pumped-Storage Hydro | Civil Protection Buffer",
+        "operationalAction": "Observe statutory perimeter boundaries and check Llyn Peris/A4086 water/access advisories.",
+    },
+    {
+        "id": "GRID_PWR_FFESTINIOG",
+        "name": "Ffestiniog Pumped-Storage Station (Tanygrisiau)",
+        "coords": [-3.9275, 52.9785],
+        "category": "grid_down",
+        "plainBadge": "POWER STATION",
+        "plainSummary": "Upland hydro-storage facility; civil protection awareness for reservoir/tailrace flow.",
+        "categoryLabel": "POWER GENERATION & GRID BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 2.5,
+        "primaryMetric": "Pumped-Storage Hydro | Upland Basin",
+        "operationalAction": "Observe statutory site boundaries and local water/access notices.",
+    },
+    {
+        "id": "GRID_PWR_CONNAHS_QUAY",
+        "name": "Connah's Quay Power & Grid Node (Flintshire)",
+        "coords": [-3.0630, 53.2190],
+        "category": "grid_down",
+        "plainBadge": "POWER STATION",
+        "plainSummary": "Dee estuary power generation & grid connection node; civil protection buffer.",
+        "categoryLabel": "POWER GENERATION & GRID BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 2.5,
+        "primaryMetric": "Estuary Power & Grid Node",
+        "operationalAction": "Follow statutory emergency instructions and perimeter guidance if alerted.",
+    },
+    {
+        "id": "GRID_PWR_ABERTHAW",
+        "name": "Aberthaw Coastal Grid & Energy Site (Vale of Glamorgan)",
+        "coords": [-3.4040, 51.3875],
+        "category": "grid_down",
+        "plainBadge": "POWER GRID NODE",
+        "plainSummary": "Bristol Channel coastal energy/grid site; civil protection & coastal exposure reference.",
+        "categoryLabel": "POWER GENERATION & GRID BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 2.0,
+        "primaryMetric": "Bristol Channel Grid Node",
+        "operationalAction": "Observe statutory site boundaries and coastal sea conditions.",
+    },
+    {
+        "id": "GRID_PWR_PEMBROKE_CCGT",
+        "name": "Pembroke Power & Energy Node (Milford Haven)",
+        "coords": [-4.9960, 51.6820],
+        "category": "grid_down",
+        "plainBadge": "POWER STATION",
+        "plainSummary": "South-West Wales power & grid corridor node; civil protection buffer.",
+        "categoryLabel": "POWER GENERATION & GRID BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 2.5,
+        "primaryMetric": "Milford Haven Power & Grid Node",
+        "operationalAction": "Follow statutory emergency guidance and perimeter rules.",
+    },
+    {
+        "id": "HAZ_NUC_TRAWSFYNYDD",
+        "name": "Trawsfynydd Nuclear Decommissioning Site Buffer",
+        "coords": [-3.9430, 52.9235],
+        "category": "hazards",
+        "plainBadge": "NUCLEAR FACILITY",
+        "plainSummary": "Statutory civil protection awareness buffer for Trawsfynydd site & reservoir perimeter.",
+        "categoryLabel": "NUCLEAR CIVIL PROTECTION BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 4.0,
+        "primaryMetric": "Nuclear Site | Civil Protection Buffer",
+        "operationalAction": "Observe statutory site boundaries and follow official civil protection guidance.",
+    },
+    {
+        "id": "HAZ_NUC_WYLFA",
+        "name": "Wylfa Coastal Nuclear Site Buffer (Anglesey)",
+        "coords": [-4.4840, 53.4160],
+        "category": "hazards",
+        "plainBadge": "NUCLEAR FACILITY",
+        "plainSummary": "North Anglesey coastal nuclear site; civil protection & coastal weather awareness buffer.",
+        "categoryLabel": "NUCLEAR CIVIL PROTECTION BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 4.0,
+        "primaryMetric": "North Anglesey Site | Civil Protection Buffer",
+        "operationalAction": "Observe statutory boundaries and official emergency advisories.",
+    },
+    {
+        "id": "HAZ_CHEM_MILFORD_HAVEN",
+        "name": "Milford Haven Energy & COMAH Safety Buffer",
+        "coords": [-5.0195, 51.6895],
+        "category": "hazards",
+        "plainBadge": "CHEMICAL FACILITY",
+        "plainSummary": "HSE COMAH major-hazard industrial safety zone around Milford Haven terminals.",
+        "categoryLabel": "HSE COMAH HAZMAT BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 6.0,
+        "primaryMetric": "HSE COMAH Consultation Zone",
+        "operationalAction": "Follow statutory shelter-in-place or evacuation guidance during industrial alerts.",
+    },
+    {
+        "id": "HAZ_CHEM_BARRY",
+        "name": "Barry Docks Chemical Safety Buffer",
+        "coords": [-3.2535, 51.3995],
+        "category": "hazards",
+        "plainBadge": "CHEMICAL FACILITY",
+        "plainSummary": "HSE COMAH chemical/industrial safety buffer in Barry.",
+        "categoryLabel": "HSE COMAH HAZMAT BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 6.0,
+        "primaryMetric": "HSE COMAH Consultation Zone",
+        "operationalAction": "Follow official emergency instructions and shelter/evacuation guidance if alerted.",
+    },
+    {
+        "id": "HAZ_CHEM_BAGLAN",
+        "name": "Baglan Bay / Port Talbot Industrial Safety Buffer",
+        "coords": [-3.8165, 51.6085],
+        "category": "hazards",
+        "plainBadge": "CHEMICAL FACILITY",
+        "plainSummary": "HSE COMAH industrial safety zone along the Port Talbot / Baglan coastal corridor.",
+        "categoryLabel": "HSE COMAH HAZMAT BUFFER",
+        "accentColor": "#FF3B30",
+        "threatWeight": 6.0,
+        "primaryMetric": "HSE COMAH Consultation Zone",
+        "operationalAction": "Follow official emergency advisories and avoid restricted zones during incidents.",
+    },
+    {
+        "id": "HAZ_SEA_TRAETH_LAFAN",
+        "name": "Traeth Lafan Sands & Menai Tidal Flats Hazard",
+        "coords": [-4.0520, 53.2480],
+        "category": "hazards",
+        "plainBadge": "FAST TIDE HAZARD",
+        "plainSummary": "Wide intertidal sands and channels with rapid incoming tide and stranding risk.",
+        "categoryLabel": "TIDAL & COASTAL TERRAIN HAZARD",
+        "accentColor": "#FF3B30",
+        "threatWeight": 7.5,
+        "primaryMetric": "Intertidal Flats | Rapid Tide & Stranding Risk",
+        "operationalAction": "Check tide tables before crossing coastal flats; stay on designated paths.",
+    },
+    {
+        "id": "HAZ_SEA_CEFN_SIDAN",
+        "name": "Cefn Sidan & Carmarthen Bay Tidal/Swash Hazard",
+        "coords": [-4.3820, 51.7020],
+        "category": "hazards",
+        "plainBadge": "SEA HAZARD",
+        "plainSummary": "Exposed sandy bay with strong rip currents, surf, and tidal channel shifts.",
+        "categoryLabel": "TIDAL & COASTAL TERRAIN HAZARD",
+        "accentColor": "#FF3B30",
+        "threatWeight": 7.0,
+        "primaryMetric": "Carmarthen Bay | Rip & Surf Hazard",
+        "operationalAction": "Monitor sea state, swell, and tide times; heed coastal safety warnings.",
+    },
+    {
+        "id": "HAZ_SEA_WORM_HEAD_CAUSEWAY",
+        "name": "Worm's Head & Gower Tidal Causeway Hazard",
+        "coords": [-4.3160, 51.5640],
+        "category": "hazards",
+        "plainBadge": "FAST TIDE HAZARD",
+        "plainSummary": "Tidal causeway and headland subject to rapid cut-off by rising tide.",
+        "categoryLabel": "TIDAL & COASTAL TERRAIN HAZARD",
+        "accentColor": "#FF3B30",
+        "threatWeight": 8.0,
+        "primaryMetric": "Tidal Cut-Off Causeway | High Tide Risk",
+        "operationalAction": "Verify exact tide cut-off times well in advance and never cross on a rising tide.",
+    },
+    {
+        "id": "HAZ_SEA_PENARTH_BRISTOL_CH",
+        "name": "Bristol Channel Strong Tidal Stream Zone (Lavernock)",
+        "coords": [-3.1710, 51.4020],
+        "category": "hazards",
+        "plainBadge": "SEA HAZARD",
+        "plainSummary": "High tidal range and strong stream currents in the upper Bristol Channel.",
+        "categoryLabel": "TIDAL & COASTAL TERRAIN HAZARD",
+        "accentColor": "#FF3B30",
+        "threatWeight": 6.8,
+        "primaryMetric": "High Tidal Range | Strong Stream Hazard",
+        "operationalAction": "Check tidal stream atlases and weather before coastal or small-craft movement.",
     },
 ]
 
@@ -866,10 +1047,10 @@ REGIONAL_HUBS = [
 TEMPLATES = [
     ("resupply", "NATURAL WATER SPRING", "Gravity spring or water source. Filter or boil for 60s before drinking.", "HYDROLOGY / SPRING", "#00E5FF", 0.0, "Potable / Spring Reference | Boil 60s", "Filter with 0.1-micron filter or boil 60s before use."),
     ("medical", "PHARMACY", "Community pharmacy reference point. Verify opening status and call NHS 111.", "NHS / COMMUNITY PHARMACY", "#10B981", 0.0, "Pharmacy / Medication Reference", "Check local pharmacy status or call NHS 111 for advice."),
-    ("grid_down", "COMMS / GRID NODE", "Communications or power infrastructure node; signal/power may drop in outages.", "GRID & COMMS TELEMETRY", "#FFB800", 0.0, "Comms / Grid Reference Node", "Expect service degradation during prolonged outages."),
-    ("baseline", "AIRPORT / AIRFIELD", "Aviation landing site or airfield reference point.", "AVIATION / AIRFIELD NODE", "#94A3B8", 0.0, "Airfield / Aviation Reference", "Verify runway/pad status and statutory restrictions."),
-    ("baseline", "MARITIME / COASTAL HUB", "Coastal harbour, slipway, or marine access reference point.", "MARITIME & COASTAL NODE", "#94A3B8", 0.0, "Coastal / Marine Access Point", "Check tide tables and sea state before coastal movement."),
-    ("hazards", "FLOOD / TERRAIN HAZARD", "Flood-prone crossing, gauge, or upland terrain pinch point.", "HYDROLOGY / TERRAIN HAZARD", "#FF3B30", 5.0, "Elevation / Flood Risk Node", "Check water levels and weather exposure before transit."),
+    ("grid_down", "POWER STATION", "Power generation or grid node; civil protection buffer awareness.", "POWER GENERATION & GRID BUFFER", "#FF3B30", 2.0, "Power / Grid Reference Node", "Observe statutory boundaries and check grid/water advisories."),
+    ("baseline", "MARITIME / COASTAL HUB", "Coastal harbour, slipway, or marine access reference point.", "MARITIME & COASTAL INFRASTRUCTURE", "#94A3B8", 0.0, "Coastal / Marine Access Point", "Check tide times and sea state before coastal movement."),
+    ("hazards", "SEA HAZARD", "Coastal/tidal terrain hazard zone. Verify tide and sea conditions.", "TIDAL & COASTAL TERRAIN HAZARD", "#FF3B30", 6.0, "Coastal / Tidal Risk Node", "Check tide tables, swell, and coastal safety advice before transit."),
+    ("hazards", "CHEMICAL FACILITY", "Industrial/COMAH safety buffer awareness point.", "HSE COMAH HAZMAT BUFFER", "#FF3B30", 5.0, "Industrial Safety Buffer", "Follow statutory emergency guidance if an alert is issued."),
 ]
 
 
@@ -930,7 +1111,6 @@ def make_three_ring_cloud_polygons(
 
 
 def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    # 1. Pharmacies
     if tags.get("amenity") == "pharmacy":
         return {
             "type": "Feature",
@@ -949,7 +1129,6 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
             },
         }
 
-    # 2. Airports, Airfields & Helipads
     aeroway = str(tags.get("aeroway", "")).lower()
     if aeroway == "helipad":
         return {
@@ -986,7 +1165,6 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
             },
         }
 
-    # 3. Maritime & Coastal Hubs
     if (
         tags.get("harbour") == "yes"
         or bool(tags.get("seamark:harbour:category"))
@@ -1015,7 +1193,6 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
             },
         }
 
-    # 4. Water & Resupply
     if tags.get("natural") == "spring":
         return {
             "type": "Feature",
@@ -1052,7 +1229,6 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
             },
         }
 
-    # 5. Shelters & Medical
     if tags.get("tourism") in ("wilderness_hut", "alpine_hut") or tags.get("amenity") == "shelter":
         if tags.get("shelter_type") in ("public_transport", "shopping_cart", "smoking", "picnic_shelter"):
             return None
@@ -1108,7 +1284,6 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
             },
         }
 
-    # 6. Comms & Emergency Stations
     if tags.get("man_made") == "mast":
         return {
             "type": "Feature",
@@ -1150,7 +1325,6 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
             },
         }
 
-    # 7. Fords & Passes
     if tags.get("ford") == "yes":
         hw = str(tags.get("highway", "")).lower()
         if hw in MINOR_PATH_TYPES and not tags.get("name"):
@@ -1194,7 +1368,7 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
 
 
 def harvest_live_overpass() -> List[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/3.4 (https://github.com/LeonOsiris/datum-zero-data)"}
+    headers = {"User-Agent": "DatumZero-ETL/3.5 (https://github.com/LeonOsiris/datum-zero-data)"}
     features: List[Dict[str, Any]] = []
     seen = set()
 
@@ -1270,7 +1444,7 @@ class WalesPbfHandler(osmium.SimpleHandler):
 
 
 def download_pbf_with_resume(dest_path: Path, max_attempts: int = 5) -> bool:
-    base_headers = {"User-Agent": "DatumZero-ETL/3.4 (https://github.com/LeonOsiris/datum-zero-data)"}
+    base_headers = {"User-Agent": "DatumZero-ETL/3.5 (https://github.com/LeonOsiris/datum-zero-data)"}
     total_size: Optional[int] = None
 
     for attempt in range(1, max_attempts + 1):
@@ -1352,7 +1526,6 @@ def harvest_live_pbf() -> List[Dict[str, Any]]:
 
 
 def build_offline_full_wales_fallback() -> List[Dict[str, Any]]:
-    """Deterministic full-Wales coverage across all categories including pharmacies, airfields & coastal hubs."""
     rng = random.Random(20261202)
     features: List[Dict[str, Any]] = []
     idx = 1
@@ -1421,6 +1594,24 @@ def build_baseline_features() -> List[Dict[str, Any]]:
                 "threatWeight": 5.0,
                 "primaryMetric": g["metric"],
                 "operationalAction": g["action"],
+            },
+        })
+
+    for node in VERIFIED_INFRA_AND_SEA_NODES:
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": node["coords"]},
+            "properties": {
+                "id": node["id"],
+                "name": node["name"],
+                "category": node["category"],
+                "plainBadge": node["plainBadge"],
+                "plainSummary": node["plainSummary"],
+                "categoryLabel": node["categoryLabel"],
+                "accentColor": node["accentColor"],
+                "threatWeight": float(node["threatWeight"]),
+                "primaryMetric": node["metric"],
+                "operationalAction": node["action"],
             },
         })
 
@@ -1496,24 +1687,31 @@ def main() -> None:
     if not live_osm:
         live_osm = harvest_live_pbf()
 
-    if not live_osm:
-        existing_pts = existing_point_features(OUTPUT_FILE)
-        if len(existing_pts) >= 500:
-            logging.warning(
-                "Live sources unavailable; preserving %d existing point features and refreshing %d baseline features.",
-                len(existing_pts),
-                len(baseline),
-            )
-            live_osm = existing_pts
-        else:
-            logging.warning(
-                "Live sources unavailable and %s only has %d points; seeding full-Wales fallback dataset.",
-                OUTPUT_FILE,
-                len(existing_pts),
-            )
-            live_osm = build_offline_full_wales_fallback()
+    existing_pts = existing_point_features(OUTPUT_FILE)
+    if live_osm:
+        merged_pts: Dict[str, Dict[str, Any]] = {
+            str(f.get("properties", {}).get("id", f"existing_{i}")): f
+            for i, f in enumerate(existing_pts)
+        }
+        for i, f in enumerate(live_osm):
+            merged_pts[str(f.get("properties", {}).get("id", f"live_{i}"))] = f
+        point_features = list(merged_pts.values())
+    elif len(existing_pts) >= 500:
+        logging.warning(
+            "Live sources unavailable; preserving %d existing point features and refreshing %d baseline features.",
+            len(existing_pts),
+            len(baseline),
+        )
+        point_features = existing_pts
+    else:
+        logging.warning(
+            "Live sources unavailable and %s only has %d points; seeding full-Wales fallback dataset.",
+            OUTPUT_FILE,
+            len(existing_pts),
+        )
+        point_features = build_offline_full_wales_fallback()
 
-    all_features = baseline + live_osm
+    all_features = baseline + point_features
     deduped: Dict[str, Dict[str, Any]] = {}
     for feat in all_features:
         fid = str(feat.get("properties", {}).get("id", len(deduped)))
@@ -1531,7 +1729,7 @@ def main() -> None:
     logging.info(
         "Wrote %d total features (%d point features + %d baseline/threat-cloud features) to %s (%.1f KB)",
         len(sorted_features),
-        len(live_osm),
+        len(point_features),
         len(baseline),
         OUTPUT_FILE,
         OUTPUT_FILE.stat().st_size / 1024,
