@@ -88,8 +88,9 @@ LAND_ONLY_BADGES = {
 }
 
 # Concave coastline polygons accurately tracing Caernarfon Bay, Cardigan Bay,
-# Carmarthen Bay, Swansea Bay, Anglesey, and the Severn Estuary so open bays
-# are NOT treated as land.
+# Aberaeron/New Quay coast, Llyn Peninsula (Pwllheli/Abersoch/Nefyn), Carmarthen Bay,
+# Swansea Bay, Anglesey, and the Severn Estuary so coastal towns sit on land while
+# open bays remain water.
 WALES_LAND_POLYGONS: List[Polygon] = [
     # 1. Ynys Mon (Anglesey) & Holy Island
     Polygon([
@@ -97,30 +98,31 @@ WALES_LAND_POLYGONS: List[Polygon] = [
         (-4.11, 53.32), (-4.14, 53.24), (-4.24, 53.19), (-4.39, 53.14),
         (-4.48, 53.17), (-4.56, 53.22), (-4.69, 53.27), (-4.69, 53.30),
     ]),
-    # 2. Llyn Peninsula (narrow west-southwest peninsula)
+    # 2. Llyn Peninsula (including Pwllheli, Abersoch, Nefyn, Criccieth, Porthmadog)
     Polygon([
-        (-4.77, 52.80), (-4.72, 52.86), (-4.58, 52.94), (-4.42, 53.01),
-        (-4.32, 53.06), (-4.24, 53.01), (-4.38, 52.91), (-4.50, 52.82),
-        (-4.68, 52.78), (-4.77, 52.80),
+        (-4.78, 52.80), (-4.73, 52.87), (-4.60, 52.95), (-4.45, 53.01),
+        (-4.33, 53.06), (-4.14, 52.93), (-4.28, 52.91), (-4.41, 52.88),
+        (-4.50, 52.81), (-4.68, 52.78), (-4.78, 52.80),
     ]),
     # 3. North Wales Mainland (Caernarfon, Eryri, Conwy, Clwyd, Flintshire, Wrexham)
     Polygon([
-        (-4.32, 53.06), (-4.26, 53.15), (-4.13, 53.23), (-3.96, 53.27),
+        (-4.33, 53.06), (-4.26, 53.15), (-4.13, 53.23), (-3.96, 53.27),
         (-3.82, 53.33), (-3.55, 53.33), (-3.32, 53.35), (-3.12, 53.34),
         (-2.98, 53.22), (-2.94, 53.04), (-2.98, 52.85), (-3.45, 52.80),
-        (-3.92, 52.78), (-4.12, 52.80), (-4.15, 52.93), (-4.24, 53.01),
-        (-4.32, 53.06),
+        (-3.92, 52.78), (-4.13, 52.80), (-4.14, 52.93), (-4.24, 53.01),
+        (-4.33, 53.06),
     ]),
-    # 4. Mid & West Wales (Meirionnydd, Ceredigion, Powys — concave Cardigan Bay coast)
+    # 4. Mid & West Wales (Meirionnydd, Ceredigion — including Aberystwyth, Aberaeron, New Quay, Cardigan — and Powys)
     Polygon([
-        (-4.12, 52.80), (-3.92, 52.78), (-3.45, 52.80), (-2.98, 52.85),
+        (-4.13, 52.80), (-3.92, 52.78), (-3.45, 52.80), (-2.98, 52.85),
         (-3.02, 52.35), (-3.12, 51.95), (-3.85, 51.95), (-4.35, 52.04),
-        (-4.65, 52.10), (-4.45, 52.15), (-4.22, 52.23), (-4.10, 52.38),
-        (-4.06, 52.54), (-4.10, 52.70), (-4.12, 52.80),
+        (-4.67, 52.10), (-4.52, 52.15), (-4.38, 52.21), (-4.27, 52.25),
+        (-4.16, 52.33), (-4.10, 52.42), (-4.06, 52.54), (-4.11, 52.70),
+        (-4.13, 52.80),
     ]),
     # 5. South-West Wales (Pembrokeshire & Carmarthenshire — concave Carmarthen Bay)
     Polygon([
-        (-5.33, 51.89), (-5.05, 52.02), (-4.65, 52.10), (-4.15, 52.05),
+        (-5.33, 51.89), (-5.05, 52.02), (-4.67, 52.10), (-4.15, 52.05),
         (-3.85, 51.95), (-3.88, 51.72), (-4.12, 51.74), (-4.34, 51.76),
         (-4.48, 51.74), (-4.70, 51.66), (-4.96, 51.61), (-5.18, 51.68),
         (-5.28, 51.78), (-5.33, 51.89),
@@ -136,10 +138,11 @@ WALES_LAND_POLYGONS: List[Polygon] = [
 
 WALES_LAND_UNION = unary_union(WALES_LAND_POLYGONS)
 
-# Explicit offshore water boxes to double-guard against any coastal polygon edge bleed
+# Explicit offshore water boxes kept strictly seaward of Pwllheli, Aberaeron, and New Quay
 OFFSHORE_WATER_EXCLUSIONS: List[Polygon] = [
-    box(-5.50, 52.88, -4.34, 53.16),  # Caernarfon Bay & Western Irish Sea
-    box(-5.50, 52.16, -4.16, 52.79),  # Open Cardigan Bay
+    box(-5.50, 52.97, -4.42, 53.16),  # Caernarfon Bay & Western Irish Sea (west/north of Llyn)
+    box(-5.50, 52.27, -4.19, 52.78),  # Open Cardigan Bay (seaward of Aberaeron & Aberystwyth)
+    box(-5.50, 52.16, -4.45, 52.27),  # Outer Cardigan Bay (seaward of New Quay)
     box(-4.65, 51.30, -3.96, 51.55),  # Outer Carmarthen Bay / Bristol Channel West
     box(-3.82, 51.30, -2.95, 51.38),  # Central Bristol Channel
 ]
@@ -386,6 +389,58 @@ VERIFIED_NRW_GAUGES: List[Dict[str, Any]] = [
 ]
 
 VERIFIED_RURAL_AND_INFRA_NODES: List[Dict[str, Any]] = [
+    {
+        "id": "BASELINE_LLYN_PWLLHELI_HARBOUR",
+        "name": "Pwllheli Harbour, Marina & RNLI Lifeboat Hub",
+        "coords": [-4.4045, 52.8865],
+        "category": "baseline",
+        "plainBadge": "MARITIME / COASTAL HUB",
+        "plainSummary": "Primary Llyn Peninsula harbour, coastal shelter, and RNLI lifeboat station.",
+        "categoryLabel": "MARITIME & COASTAL INFRASTRUCTURE | PWLLHELI",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Llyn Peninsula Maritime & SAR Hub",
+        "operationalAction": "Check tide times and Cardigan Bay swell before coastal transit; dial 999 for Coastguard.",
+    },
+    {
+        "id": "MEDICAL_LLYN_YSBYTY_BRYN_BERYL",
+        "name": "Ysbyty Bryn Beryl Community Hospital (Pwllheli)",
+        "coords": [-4.4215, 52.8935],
+        "category": "medical",
+        "plainBadge": "MEDICAL CLINIC",
+        "plainSummary": "Llyn Peninsula community hospital and healthcare hub in Pwllheli.",
+        "categoryLabel": "NHS WALES COMMUNITY HOSPITAL | PWLLHELI",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "Llyn Peninsula Healthcare Hub | A497",
+        "operationalAction": "Verify local service hours or call NHS 111 / 999 for urgent care.",
+    },
+    {
+        "id": "BASELINE_CEREDIGION_ABERAERON_HARBOUR",
+        "name": "Aberaeron Harbour & Coastal Watch Hub",
+        "coords": [-4.2615, 52.2435],
+        "category": "baseline",
+        "plainBadge": "MARITIME / COASTAL HUB",
+        "plainSummary": "Central Cardigan Bay coastal harbour and River Aeron estuary reference point.",
+        "categoryLabel": "MARITIME & COASTAL INFRASTRUCTURE | ABERAERON",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Cardigan Bay Coastal Hub | A487 Corridor",
+        "operationalAction": "Monitor tide stage, coastal swell, and River Aeron runoff during storms.",
+    },
+    {
+        "id": "HAZARDS_CEREDIGION_AERON_GAUGE",
+        "name": "River Aeron & Coastal Flood Watch (Aberaeron)",
+        "coords": [-4.2565, 52.2415],
+        "category": "hazards",
+        "plainBadge": "RIVER FLOOD GAUGE",
+        "plainSummary": "Tracks River Aeron discharge and high-tide surge risk at Aberaeron harbour.",
+        "categoryLabel": "NRW RIVER & COASTAL TELEMETRY | ABERAERON",
+        "accentColor": "#FF3B30",
+        "threatWeight": 5.0,
+        "primaryMetric": "Aeron Catchment & Harbour Surge Monitor",
+        "operationalAction": "Avoid low harbourside roads during spring tides combined with heavy upland rain.",
+    },
     {
         "id": "BASELINE_RURAL_ABERGWESYN_PASS",
         "name": "Abergwesyn Mountain Pass / Devil's Staircase",
@@ -812,12 +867,14 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
     },
 ]
 
-# Deep-interior Welsh clusters (at least 15-25 km inland from any coastline)
+# Land-verified Welsh clusters including Llyn Peninsula (Pwllheli) and Ceredigion Coast (Aberaeron)
 RURAL_WELSH_CLUSTERS = [
     ("RURAL_POWYS_NORTH", "Upper Severn & Montgomeryshire Rural", -3.45, 52.52, 0.20, 0.14),
     ("RURAL_POWYS_MID", "Radnor & Wye Upland Rural", -3.30, 52.26, 0.20, 0.14),
     ("RURAL_POWYS_SOUTH", "Epynt & Upper Usk Rural", -3.52, 52.04, 0.18, 0.12),
-    ("RURAL_CEREDIGION_INLAND", "Cambrian Foothills & Teifi Valley", -3.88, 52.24, 0.12, 0.14),
+    ("RURAL_CEREDIGION_INLAND", "Cambrian Foothills & Teifi Valley", -3.92, 52.24, 0.16, 0.14),
+    ("CEREDIGION_ABERAERON", "Aberaeron & Aeron Valley Coast", -4.22, 52.21, 0.12, 0.09),
+    ("LLYN_PWLLHELI", "Pwllheli & Llyn Peninsula", -4.48, 52.87, 0.16, 0.08),
     ("RURAL_MEIRIONNYDD", "Aran, Rhinogydd & Mawddach Rural", -3.76, 52.78, 0.14, 0.12),
     ("RURAL_CARMARTHEN_INLAND", "Tywi & Cothi Rural Uplands", -3.98, 51.96, 0.18, 0.12),
     ("RURAL_CLWYD_BERWYN", "Clwydian & Berwyn Rural Uplands", -3.35, 53.04, 0.18, 0.12),
