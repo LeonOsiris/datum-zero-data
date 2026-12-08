@@ -1584,6 +1584,99 @@ def existing_point_features(path: Path) -> List[Dict[str, Any]]:
         return []
 
 
+
+NRW_FLOOD_WARNINGS_URL = "https://environment.data.gov.uk/flood-monitoring/id/floods?area=Wales"
+NRW_STATIONS_URL = "https://environment.data.gov.uk/flood-monitoring/id/stations?county=Gwynedd&county=Anglesey&county=Conwy&county=Denbighshire&county=Flintshire&county=Ceredigion&county=Powys&county=Carmarthenshire&county=Pembrokeshire&county=Swansea&county=Neath%20Port%20Talbot&county=Rhondda%20Cynon%20Taf&county=Merthyr%20Tydfil&county=Caerphilly&county=Blaenau%20Gwent&county=Torfaen&county=Monmouthshire&county=Newport&county=Cardiff&county=Vale%20of%20Glamorgan"
+
+def harvest_live_nrw_floods_and_stations() -> List[Dict[str, Any]]:
+    """Deterministic zero-token fetcher for NRW flood warnings & river monitoring stations."""
+    headers = {"User-Agent": "DatumZero-ETL/4.0 (https://github.com/LeonOsiris/datum-zero-data)"}
+    features: List[Dict[str, Any]] = []
+
+    try:
+        resp = requests.get(NRW_STATIONS_URL, headers=headers, timeout=(5, 15))
+        if resp.ok:
+            payload = resp.json()
+            items = payload.get("items", []) if isinstance(payload, dict) else []
+            for idx, st in enumerate(items[:120]):
+                lat = st.get("lat")
+                lon = st.get("long")
+                if lat is None or lon is None:
+                    continue
+                lon_f, lat_f = float(lon), float(lat)
+                if not (WALES_BBOX[0] <= lon_f <= WALES_BBOX[2] and WALES_BBOX[1] <= lat_f <= WALES_BBOX[3]):
+                    continue
+                if not is_on_wales_land(lon_f, lat_f):
+                    continue
+                station_id = str(st.get("notation") or st.get("@id", f"st_{idx}")).split("/")[-1]
+                label = str(st.get("label") or st.get("riverName") or "NRW River Monitoring Station")
+                river = str(st.get("riverName") or "Welsh Watercourse")
+                stage_info = ""
+                measures = st.get("measures")
+                if isinstance(measures, dict):
+                    stage_info = str(measures.get("unitName") or "m")
+                elif isinstance(measures, list) and measures:
+                    stage_info = str(measures[0].get("unitName") or "m")
+
+                features.append({
+                    "type": "Feature",
+                    "geometry": {"type": "Point", "coordinates": [round(lon_f, 6), round(lat_f, 6)]},
+                    "properties": {
+                        "id": f"NRW_LIVE_ST_{station_id}",
+                        "name": f"{label} ({river})",
+                        "category": "hazards",
+                        "plainBadge": "RIVER FLOOD GAUGE",
+                        "plainSummary": f"NRW 15-minute river telemetry station on {river}. High levels flood low valley crossings.",
+                        "categoryLabel": "NRW 15-MIN RIVER TELEMETRY",
+                        "accentColor": "#FF3B30",
+                        "threatWeight": 5.5,
+                        "primaryMetric": f"NRW Station | River: {river} ({stage_info or 'm'})",
+                        "operationalAction": "Check NRW river levels before using low valley roads, bridges, or fords.",
+                    },
+                })
+            logging.info("NRW live stations harvested %d Welsh gauges.", len(features))
+    except Exception as exc:
+        logging.warning("NRW stations feed skipped (%s)", exc)
+
+    try:
+        w_resp = requests.get(NRW_FLOOD_WARNINGS_URL, headers=headers, timeout=(5, 15))
+        if w_resp.ok:
+            w_payload = w_resp.json()
+            w_items = w_payload.get("items", []) if isinstance(w_payload, dict) else []
+            warn_count = 0
+            for idx, item in enumerate(w_items[:60]):
+                sev = str(item.get("severity") or "Flood Alert")
+                desc = str(item.get("description") or item.get("eaAreaName") or "Welsh Flood Zone")
+                area_name = str(item.get("eaAreaName") or "Wales")
+                if "Wales" not in area_name and "wales" not in desc.lower():
+                    continue
+                is_severe = "Severe" in sev or "3" in str(item.get("severityLevel", ""))
+                features.append({
+                    "type": "Feature",
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [-3.5415, 52.4488],
+                    },
+                    "properties": {
+                        "id": f"NRW_ALERT_{idx}_{abs(hash(desc)) % 100000}",
+                        "name": f"NRW {sev}: {desc}",
+                        "category": "hazards",
+                        "plainBadge": "FLOOD ZONE 3" if is_severe else "FLOOD CORRIDOR",
+                        "plainSummary": f"Official Natural Resources Wales status ({sev}) for {desc}.",
+                        "categoryLabel": "NRW FLOOD BULLETIN | 72H CACHE",
+                        "accentColor": "#FF3B30",
+                        "threatWeight": 10.0 if is_severe else 6.5,
+                        "primaryMetric": f"Status: {sev} | Area: {area_name}",
+                        "operationalAction": "Avoid flooded valley roads and check higher diversion routes.",
+                    },
+                })
+                warn_count += 1
+            logging.info("NRW live flood bulletins harvested %d Welsh notices.", warn_count)
+    except Exception as exc:
+        logging.warning("NRW flood bulletins feed skipped (%s)", exc)
+
+    return features
+
 def main() -> None:
     baseline = build_baseline_features()
     live_osm = harvest_live_overpass()
@@ -1599,6 +1692,9 @@ def main() -> None:
     }
     for i, f in enumerate(rural_pts):
         merged_pts[str(f.get("properties", {}).get("id", f"rural_{i}"))] = f
+    live_nrw = harvest_live_nrw_floods_and_stations()
+    for i, f in enumerate(live_nrw):
+        merged_pts[str(f.get("properties", {}).get("id", f"nrw_{i}"))] = f
     for i, f in enumerate(live_osm):
         merged_pts[str(f.get("properties", {}).get("id", f"live_{i}"))] = f
 
