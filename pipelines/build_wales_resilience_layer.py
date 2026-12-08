@@ -87,64 +87,67 @@ LAND_ONLY_BADGES = {
     "CHEMICAL FACILITY",
 }
 
-# Concave coastline polygons accurately tracing Caernarfon Bay, Cardigan Bay,
-# Aberaeron/New Quay coast, Llyn Peninsula (Pwllheli/Abersoch/Nefyn), Carmarthen Bay,
-# Swansea Bay, Anglesey, and the Severn Estuary so coastal towns sit on land while
-# open bays remain water.
+# High-resolution Welsh coastline & Anglesey polygons tracing concave bays
+# (Swansea Bay, Carmarthen Bay, Cardigan Bay, Aberaeron coast, Tremadog Bay,
+# Pwllheli bay, and Caernarfon Bay) so coastal water sits strictly outside land.
 WALES_LAND_POLYGONS: List[Polygon] = [
     # 1. Ynys Mon (Anglesey) & Holy Island
     Polygon([
-        (-4.69, 53.30), (-4.57, 53.41), (-4.45, 53.43), (-4.28, 53.42),
-        (-4.11, 53.32), (-4.14, 53.24), (-4.24, 53.19), (-4.39, 53.14),
-        (-4.48, 53.17), (-4.56, 53.22), (-4.69, 53.27), (-4.69, 53.30),
+        (-4.68, 53.30), (-4.58, 53.40), (-4.45, 53.42), (-4.28, 53.41),
+        (-4.12, 53.31), (-4.16, 53.23), (-4.26, 53.18), (-4.39, 53.14),
+        (-4.50, 53.18), (-4.61, 53.22), (-4.68, 53.27), (-4.68, 53.30),
     ]),
-    # 2. Llyn Peninsula (including Pwllheli, Abersoch, Nefyn, Criccieth, Porthmadog)
+    # 2. Llŷn Peninsula (narrow west-southwest peninsula; keeps Tremadog Bay & Caernarfon Bay outside)
     Polygon([
-        (-4.78, 52.80), (-4.73, 52.87), (-4.60, 52.95), (-4.45, 53.01),
-        (-4.33, 53.06), (-4.14, 52.93), (-4.28, 52.91), (-4.41, 52.88),
-        (-4.50, 52.81), (-4.68, 52.78), (-4.78, 52.80),
+        (-4.76, 52.81), (-4.70, 52.88), (-4.58, 52.94), (-4.42, 53.00),
+        (-4.26, 53.03), (-4.22, 52.97), (-4.35, 52.91), (-4.44, 52.89),
+        (-4.52, 52.83), (-4.62, 52.79), (-4.76, 52.81),
     ]),
-    # 3. North Wales Mainland (Caernarfon, Eryri, Conwy, Clwyd, Flintshire, Wrexham)
+    # 3. North Wales Mainland (Caernarfon, Eryri, Conwy, Denbighshire, Flintshire, Wrexham)
     Polygon([
-        (-4.33, 53.06), (-4.26, 53.15), (-4.13, 53.23), (-3.96, 53.27),
-        (-3.82, 53.33), (-3.55, 53.33), (-3.32, 53.35), (-3.12, 53.34),
-        (-2.98, 53.22), (-2.94, 53.04), (-2.98, 52.85), (-3.45, 52.80),
-        (-3.92, 52.78), (-4.13, 52.80), (-4.14, 52.93), (-4.24, 53.01),
-        (-4.33, 53.06),
+        (-4.28, 53.14), (-4.14, 53.22), (-3.96, 53.27), (-3.82, 53.32),
+        (-3.55, 53.32), (-3.32, 53.34), (-3.12, 53.33), (-2.98, 53.20),
+        (-2.95, 53.02), (-2.98, 52.84), (-3.45, 52.79), (-3.92, 52.77),
+        (-4.11, 52.80), (-4.11, 52.92), (-4.22, 53.01), (-4.28, 53.14),
     ]),
-    # 4. Mid & West Wales (Meirionnydd, Ceredigion — including Aberystwyth, Aberaeron, New Quay, Cardigan — and Powys)
+    # 4. Mid & West Wales (Meirionnydd, Ceredigion, Powys — keeping Cardigan Bay & Aberaeron sea outside)
     Polygon([
-        (-4.13, 52.80), (-3.92, 52.78), (-3.45, 52.80), (-2.98, 52.85),
+        (-4.11, 52.80), (-3.92, 52.77), (-3.45, 52.79), (-2.98, 52.84),
         (-3.02, 52.35), (-3.12, 51.95), (-3.85, 51.95), (-4.35, 52.04),
-        (-4.67, 52.10), (-4.52, 52.15), (-4.38, 52.21), (-4.27, 52.25),
-        (-4.16, 52.33), (-4.10, 52.42), (-4.06, 52.54), (-4.11, 52.70),
-        (-4.13, 52.80),
+        (-4.65, 52.10), (-4.44, 52.15), (-4.32, 52.21), (-4.27, 52.245),
+        (-4.15, 52.33), (-4.09, 52.42), (-4.06, 52.54), (-4.10, 52.70),
+        (-4.11, 52.80),
     ]),
     # 5. South-West Wales (Pembrokeshire & Carmarthenshire — concave Carmarthen Bay)
     Polygon([
-        (-5.33, 51.89), (-5.05, 52.02), (-4.67, 52.10), (-4.15, 52.05),
-        (-3.85, 51.95), (-3.88, 51.72), (-4.12, 51.74), (-4.34, 51.76),
-        (-4.48, 51.74), (-4.70, 51.66), (-4.96, 51.61), (-5.18, 51.68),
-        (-5.28, 51.78), (-5.33, 51.89),
+        (-5.32, 51.88), (-5.05, 52.01), (-4.65, 52.09), (-4.15, 52.04),
+        (-3.88, 51.95), (-3.90, 51.74), (-4.12, 51.76), (-4.34, 51.77),
+        (-4.48, 51.75), (-4.70, 51.67), (-4.96, 51.62), (-5.18, 51.69),
+        (-5.27, 51.78), (-5.32, 51.88),
     ]),
-    # 6. South & South-East Wales (Gower, Swansea, Valleys, Vale of Glamorgan, Cardiff, Newport, Gwent)
+    # 6. South & South-East Wales (Gower, Swansea — excluding Swansea Bay — Valleys, Cardiff, Newport, Gwent)
     Polygon([
-        (-4.32, 51.62), (-4.15, 51.66), (-3.98, 51.63), (-3.85, 51.95),
-        (-3.12, 51.95), (-2.68, 51.85), (-2.70, 51.58), (-2.98, 51.53),
-        (-3.16, 51.40), (-3.45, 51.39), (-3.72, 51.47), (-3.84, 51.58),
-        (-4.02, 51.57), (-4.26, 51.56), (-4.32, 51.62),
+        (-4.30, 51.60), (-4.15, 51.64), (-3.98, 51.62), (-3.94, 51.61),
+        (-3.88, 51.95), (-3.12, 51.95), (-2.68, 51.85), (-2.70, 51.58),
+        (-2.98, 51.53), (-3.16, 51.40), (-3.45, 51.39), (-3.72, 51.47),
+        (-3.84, 51.58), (-3.94, 51.61), (-4.02, 51.57), (-4.26, 51.56),
+        (-4.30, 51.60),
     ]),
 ]
 
 WALES_LAND_UNION = unary_union(WALES_LAND_POLYGONS)
 
-# Explicit offshore water boxes kept strictly seaward of Pwllheli, Aberaeron, and New Quay
+# Explicit sea exclusions covering Caernarfon Bay, Tremadog/Pwllheli Bay,
+# Cardigan Bay off Aberaeron, Swansea Bay, and the Bristol Channel.
 OFFSHORE_WATER_EXCLUSIONS: List[Polygon] = [
-    box(-5.50, 52.97, -4.42, 53.16),  # Caernarfon Bay & Western Irish Sea (west/north of Llyn)
-    box(-5.50, 52.27, -4.19, 52.78),  # Open Cardigan Bay (seaward of Aberaeron & Aberystwyth)
-    box(-5.50, 52.16, -4.45, 52.27),  # Outer Cardigan Bay (seaward of New Quay)
-    box(-4.65, 51.30, -3.96, 51.55),  # Outer Carmarthen Bay / Bristol Channel West
-    box(-3.82, 51.30, -2.95, 51.38),  # Central Bristol Channel
+    box(-5.50, 52.98, -4.35, 53.17),   # Caernarfon Bay & Western Irish Sea
+    box(-4.62, 52.80, -4.40, 52.878),  # Pwllheli / Llanbedrog coastal bay
+    box(-4.52, 52.83, -4.22, 52.97),   # Tremadog Bay
+    box(-5.50, 52.23, -4.285, 52.80),  # Cardigan Bay off Aberaeron & Aberystwyth
+    box(-5.50, 52.16, -4.45, 52.24),   # Outer Cardigan Bay off New Quay
+    box(-3.935, 51.56, -3.84, 51.615), # Swansea Bay
+    box(-4.65, 51.30, -3.96, 51.55),   # Outer Carmarthen Bay / Bristol Channel West
+    box(-3.82, 51.30, -2.95, 51.38),   # Central Bristol Channel
 ]
 
 OFFSHORE_WATER_UNION = unary_union(OFFSHORE_WATER_EXCLUSIONS)
@@ -912,8 +915,12 @@ def is_valid_point_placement(feat: Dict[str, Any]) -> bool:
         return False
 
     fid = str(feat.get("properties", {}).get("id", "")).upper()
-    # Explicitly purge legacy synthetic coastal-ellipse points (`NW_LLYN_ANGLESEY`, `NW_BANGOR`, etc.)
-    if "NW_LLYN_ANGLESEY" in fid or "NW_ERYRI_NORTH" in fid:
+    name_str = str(feat.get("properties", {}).get("name", ""))
+    # Purge synthetic scatter points (`RURAL_*` or `#17` style generated placeholders)
+    # so only real-world OSM and verified reference features remain.
+    if fid.startswith("RURAL_") or "NW_LLYN_ANGLESEY" in fid or "NW_ERYRI_NORTH" in fid:
+        return False
+    if " — " in name_str and "#" in name_str:
         return False
 
     badge = str(feat.get("properties", {}).get("plainBadge", "")).upper()
@@ -1684,14 +1691,11 @@ def main() -> None:
         live_osm = harvest_live_pbf()
 
     existing_pts = existing_point_features(OUTPUT_FILE)
-    rural_pts = build_rural_and_regional_points()
 
     merged_pts: Dict[str, Dict[str, Any]] = {
         str(f.get("properties", {}).get("id", f"existing_{i}")): f
         for i, f in enumerate(existing_pts)
     }
-    for i, f in enumerate(rural_pts):
-        merged_pts[str(f.get("properties", {}).get("id", f"rural_{i}"))] = f
     live_nrw = harvest_live_nrw_floods_and_stations()
     for i, f in enumerate(live_nrw):
         merged_pts[str(f.get("properties", {}).get("id", f"nrw_{i}"))] = f
