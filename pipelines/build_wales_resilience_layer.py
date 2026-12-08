@@ -1,12 +1,15 @@
 """
 pipelines/build_wales_resilience_layer.py
 Deterministic zero-token spatial ETL for Datum Zero (Wales).
-- Strictly prevents land-only points (springs, river fords, pharmacies, AEDs, shelters,
-  hospitals/clinics, mountain passes, flood gauges) from appearing out at sea.
-- Populates inland/land-verified rural & regional Welsh resilience points.
-- Includes legitimate offshore installations & major sea/navigation buoys in Welsh/Irish Sea
-  and Bristol Channel waters (framed around civil protection & maritime safety).
-- Preserves valid existing point features when external endpoints are unreachable.
+- Uses an accurate, concave-coastline Wales land mask (tracing Caernarfon Bay,
+  Cardigan Bay, Carmarthen Bay, Swansea Bay, Menai Strait, and Severn Estuary)
+  plus explicit sea-exclusion zones and purges legacy synthetic cluster points
+  (`RURAL_*` / `*_NW_LLYN_ANGLESEY_*`) so zero terrestrial points ever appear in the sea.
+- Populates verified on-land Welsh resilience points and harvests live OSM features
+  via Overpass / Geofabrik PBF with automatic existing-dataset preservation.
+- Includes verified offshore installations, offshore wind arrays, and Trinity House /
+  UKHO sea buoys in Welsh & adjacent waters (framed strictly around civil protection
+  and maritime safety per the National Security Act 2023).
 """
 
 import json
@@ -56,7 +59,7 @@ WALES_QUERY_TILES: List[Tuple[str, Tuple[float, float, float, float]]] = [
 
 MINOR_PATH_TYPES = {"footway", "path", "track", "bridleway", "cycleway", "steps"}
 
-# Terrestrial/on-land badges that must never sit out in the sea
+# Terrestrial/on-land badges that must strictly sit on Welsh land
 LAND_ONLY_BADGES = {
     "PHARMACY",
     "NATURAL WATER SPRING",
@@ -72,48 +75,83 @@ LAND_ONLY_BADGES = {
     "FIRE & RESCUE STATION",
     "MOUNTAIN RESCUE BASE",
     "RIVER FLOOD GAUGE",
+    "TELECOM & RADIO MAST",
+    "MAJOR TELECOM TOWER",
+    "PUBLIC CCTV CAMERA",
+    "PUBLIC TRAFFIC CAMERA",
+    "PETROL STATION",
+    "RAIL STATION",
+    "MOUNTAIN PEAK",
+    "POWER STATION",
+    "NUCLEAR FACILITY",
+    "CHEMICAL FACILITY",
 }
 
-# Land polygons covering Wales mainland & Anglesey (including narrow coastal buffer)
+# Concave coastline polygons accurately tracing Caernarfon Bay, Cardigan Bay,
+# Carmarthen Bay, Swansea Bay, Anglesey, and the Severn Estuary so open bays
+# are NOT treated as land.
 WALES_LAND_POLYGONS: List[Polygon] = [
-    # Anglesey (Ynys Mon)
+    # 1. Ynys Mon (Anglesey) & Holy Island
     Polygon([
-        (-4.65, 53.25), (-4.56, 53.42), (-4.27, 53.43), (-4.11, 53.31),
-        (-4.17, 53.19), (-4.39, 53.14), (-4.62, 53.19), (-4.65, 53.25),
+        (-4.69, 53.30), (-4.57, 53.41), (-4.45, 53.43), (-4.28, 53.42),
+        (-4.11, 53.32), (-4.14, 53.24), (-4.24, 53.19), (-4.39, 53.14),
+        (-4.48, 53.17), (-4.56, 53.22), (-4.69, 53.27), (-4.69, 53.30),
     ]),
-    # North-West Wales (Llyn Peninsula, Eryri, Conwy, Denbighshire, Flintshire)
+    # 2. Llyn Peninsula (narrow west-southwest peninsula)
     Polygon([
-        (-4.78, 52.77), (-4.60, 52.95), (-4.28, 53.16), (-4.14, 53.22),
-        (-3.82, 53.33), (-3.45, 53.35), (-3.00, 53.34), (-2.94, 53.14),
-        (-2.98, 52.84), (-3.45, 52.79), (-3.95, 52.74), (-4.35, 52.72),
-        (-4.78, 52.77),
+        (-4.77, 52.80), (-4.72, 52.86), (-4.58, 52.94), (-4.42, 53.01),
+        (-4.32, 53.06), (-4.24, 53.01), (-4.38, 52.91), (-4.50, 52.82),
+        (-4.68, 52.78), (-4.77, 52.80),
     ]),
-    # Mid & Central Wales (Ceredigion, Powys, Meirionnydd)
+    # 3. North Wales Mainland (Caernarfon, Eryri, Conwy, Clwyd, Flintshire, Wrexham)
     Polygon([
-        (-4.33, 52.74), (-3.95, 52.76), (-3.45, 52.80), (-2.98, 52.85),
-        (-3.02, 52.35), (-3.12, 51.95), (-3.75, 51.95), (-4.19, 52.08),
-        (-4.25, 52.42), (-4.33, 52.74),
+        (-4.32, 53.06), (-4.26, 53.15), (-4.13, 53.23), (-3.96, 53.27),
+        (-3.82, 53.33), (-3.55, 53.33), (-3.32, 53.35), (-3.12, 53.34),
+        (-2.98, 53.22), (-2.94, 53.04), (-2.98, 52.85), (-3.45, 52.80),
+        (-3.92, 52.78), (-4.12, 52.80), (-4.15, 52.93), (-4.24, 53.01),
+        (-4.32, 53.06),
     ]),
-    # South-West Wales (Pembrokeshire, Carmarthenshire, Gower)
+    # 4. Mid & West Wales (Meirionnydd, Ceredigion, Powys — concave Cardigan Bay coast)
     Polygon([
-        (-5.34, 51.88), (-5.05, 52.06), (-4.35, 52.09), (-3.95, 51.95),
-        (-4.35, 51.54), (-4.95, 51.60), (-5.30, 51.71), (-5.34, 51.88),
+        (-4.12, 52.80), (-3.92, 52.78), (-3.45, 52.80), (-2.98, 52.85),
+        (-3.02, 52.35), (-3.12, 51.95), (-3.85, 51.95), (-4.35, 52.04),
+        (-4.65, 52.10), (-4.45, 52.15), (-4.22, 52.23), (-4.10, 52.38),
+        (-4.06, 52.54), (-4.10, 52.70), (-4.12, 52.80),
     ]),
-    # South-East Wales (Swansea, Valleys, Cardiff, Newport, Monmouthshire)
+    # 5. South-West Wales (Pembrokeshire & Carmarthenshire — concave Carmarthen Bay)
     Polygon([
-        (-4.30, 51.65), (-3.95, 51.95), (-3.12, 51.95), (-2.68, 51.85),
-        (-2.72, 51.55), (-3.18, 51.38), (-3.75, 51.44), (-4.30, 51.65),
+        (-5.33, 51.89), (-5.05, 52.02), (-4.65, 52.10), (-4.15, 52.05),
+        (-3.85, 51.95), (-3.88, 51.72), (-4.12, 51.74), (-4.34, 51.76),
+        (-4.48, 51.74), (-4.70, 51.66), (-4.96, 51.61), (-5.18, 51.68),
+        (-5.28, 51.78), (-5.33, 51.89),
+    ]),
+    # 6. South & South-East Wales (Gower, Swansea, Valleys, Vale of Glamorgan, Cardiff, Newport, Gwent)
+    Polygon([
+        (-4.32, 51.62), (-4.15, 51.66), (-3.98, 51.63), (-3.85, 51.95),
+        (-3.12, 51.95), (-2.68, 51.85), (-2.70, 51.58), (-2.98, 51.53),
+        (-3.16, 51.40), (-3.45, 51.39), (-3.72, 51.47), (-3.84, 51.58),
+        (-4.02, 51.57), (-4.26, 51.56), (-4.32, 51.62),
     ]),
 ]
 
 WALES_LAND_UNION = unary_union(WALES_LAND_POLYGONS)
+
+# Explicit offshore water boxes to double-guard against any coastal polygon edge bleed
+OFFSHORE_WATER_EXCLUSIONS: List[Polygon] = [
+    box(-5.50, 52.88, -4.34, 53.16),  # Caernarfon Bay & Western Irish Sea
+    box(-5.50, 52.16, -4.16, 52.79),  # Open Cardigan Bay
+    box(-4.65, 51.30, -3.96, 51.55),  # Outer Carmarthen Bay / Bristol Channel West
+    box(-3.82, 51.30, -2.95, 51.38),  # Central Bristol Channel
+]
+
+OFFSHORE_WATER_UNION = unary_union(OFFSHORE_WATER_EXCLUSIONS)
 
 # Legitimate offshore installations & major sea/navigation buoys in Welsh & adjacent seas
 VERIFIED_OFFSHORE_SEA_NODES: List[Dict[str, Any]] = [
     {
         "id": "SEA_INST_DOUGLAS_CCS",
         "name": "Liverpool Bay — Douglas Offshore Installation (HyNet)",
-        "coords": [-3.5450, 53.5120],
+        "coords": [-3.5450, 53.4920],
         "category": "grid_down",
         "plainBadge": "POWER GRID NODE",
         "plainSummary": "Offshore platform installation in Liverpool Bay; civil protection & maritime safety buffer.",
@@ -126,7 +164,7 @@ VERIFIED_OFFSHORE_SEA_NODES: List[Dict[str, Any]] = [
     {
         "id": "SEA_INST_HAMILTON_LENNOX",
         "name": "Liverpool Bay — Hamilton & Lennox Offshore Platforms",
-        "coords": [-3.4680, 53.5480],
+        "coords": [-3.4680, 53.4780],
         "category": "grid_down",
         "plainBadge": "POWER GRID NODE",
         "plainSummary": "Offshore energy & storage platforms in Liverpool Bay; maritime clearance & safety awareness.",
@@ -152,7 +190,7 @@ VERIFIED_OFFSHORE_SEA_NODES: List[Dict[str, Any]] = [
     {
         "id": "SEA_WIND_RHYL_FLATS",
         "name": "Rhyl Flats Offshore Wind Array (Conwy / Denbigh Coast)",
-        "coords": [-3.6520, 53.3680],
+        "coords": [-3.6520, 53.3880],
         "category": "grid_down",
         "plainBadge": "POWER GRID NODE",
         "plainSummary": "Coastal offshore wind array north of Llandudno/Colwyn Bay; marine & weather reference.",
@@ -200,6 +238,19 @@ VERIFIED_OFFSHORE_SEA_NODES: List[Dict[str, Any]] = [
         "threatWeight": 0.0,
         "primaryMetric": "Cardigan Bay Offshore | Sea State & Swell",
         "operationalAction": "Check marine forecast and range/coastal notices before offshore movement.",
+    },
+    {
+        "id": "SEA_BUOY_ST_GOWAN_LIGHT",
+        "name": "St Gowan Shoals Lighted Buoy (South Pembrokeshire)",
+        "coords": [-4.9520, 51.5350],
+        "category": "hazards",
+        "plainBadge": "SEA HAZARD",
+        "plainSummary": "Offshore lighted navigation buoy marking shoals and overfalls south of St Govan's Head.",
+        "categoryLabel": "SEA NAVIGATION & TIDAL HAZARD | PEMBROKESHIRE",
+        "accentColor": "#FF3B30",
+        "threatWeight": 6.2,
+        "primaryMetric": "Offshore Shoals & Overfalls Buoy",
+        "operationalAction": "Check tide tables, swell, and range notices before transiting offshore waters.",
     },
     {
         "id": "SEA_BUOY_ENGLISH_WELSH_GROUNDS",
@@ -761,18 +812,18 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
     },
 ]
 
-# Strictly inland/land-centered clusters so generated rural nodes sit on Welsh land, not in the sea.
+# Deep-interior Welsh clusters (at least 15-25 km inland from any coastline)
 RURAL_WELSH_CLUSTERS = [
-    ("RURAL_POWYS_NORTH", "Upper Severn & Montgomeryshire Rural", -3.45, 52.52, 0.22, 0.14),
-    ("RURAL_POWYS_MID", "Radnor & Wye Upland Rural", -3.30, 52.26, 0.22, 0.14),
-    ("RURAL_POWYS_SOUTH", "Epynt & Upper Usk Rural", -3.52, 52.04, 0.20, 0.12),
-    ("RURAL_CEREDIGION_INLAND", "Cambrian Foothills & Teifi Valley", -3.92, 52.24, 0.16, 0.14),
-    ("RURAL_MEIRIONNYDD", "Aran, Rhinogydd & Mawddach Rural", -3.82, 52.78, 0.16, 0.12),
-    ("RURAL_CARMARTHEN_INLAND", "Tywi & Cothi Rural Uplands", -4.00, 51.96, 0.20, 0.12),
+    ("RURAL_POWYS_NORTH", "Upper Severn & Montgomeryshire Rural", -3.45, 52.52, 0.20, 0.14),
+    ("RURAL_POWYS_MID", "Radnor & Wye Upland Rural", -3.30, 52.26, 0.20, 0.14),
+    ("RURAL_POWYS_SOUTH", "Epynt & Upper Usk Rural", -3.52, 52.04, 0.18, 0.12),
+    ("RURAL_CEREDIGION_INLAND", "Cambrian Foothills & Teifi Valley", -3.88, 52.24, 0.12, 0.14),
+    ("RURAL_MEIRIONNYDD", "Aran, Rhinogydd & Mawddach Rural", -3.76, 52.78, 0.14, 0.12),
+    ("RURAL_CARMARTHEN_INLAND", "Tywi & Cothi Rural Uplands", -3.98, 51.96, 0.18, 0.12),
     ("RURAL_CLWYD_BERWYN", "Clwydian & Berwyn Rural Uplands", -3.35, 53.04, 0.18, 0.12),
-    ("NW_ERYRI_INLAND", "Eryri & Betws Inland", -3.96, 53.08, 0.14, 0.10),
-    ("SW_SOUTH_VALLEYS", "South Wales Valleys Inland", -3.55, 51.68, 0.20, 0.10),
-    ("SW_USK_MONMOUTH", "Usk & Monmouthshire Inland", -2.98, 51.72, 0.16, 0.10),
+    ("NW_ERYRI_INLAND", "Eryri & Betws Inland", -3.90, 53.08, 0.12, 0.10),
+    ("SW_SOUTH_VALLEYS", "South Wales Valleys Inland", -3.55, 51.72, 0.18, 0.08),
+    ("SW_USK_MONMOUTH", "Usk & Monmouthshire Inland", -2.98, 51.74, 0.14, 0.10),
 ]
 
 RURAL_TEMPLATES = [
@@ -786,7 +837,10 @@ RURAL_TEMPLATES = [
 
 
 def is_on_wales_land(lon: float, lat: float) -> bool:
-    return WALES_LAND_UNION.contains(Point(lon, lat))
+    pt = Point(lon, lat)
+    if OFFSHORE_WATER_UNION.contains(pt):
+        return False
+    return WALES_LAND_UNION.contains(pt)
 
 
 def is_valid_point_placement(feat: Dict[str, Any]) -> bool:
@@ -799,6 +853,12 @@ def is_valid_point_placement(feat: Dict[str, Any]) -> bool:
     lon, lat = float(coords[0]), float(coords[1])
     if not (WALES_BBOX[0] <= lon <= WALES_BBOX[2] and WALES_BBOX[1] <= lat <= WALES_BBOX[3]):
         return False
+
+    fid = str(feat.get("properties", {}).get("id", "")).upper()
+    # Explicitly purge legacy synthetic coastal-ellipse points (`NW_LLYN_ANGLESEY`, `NW_BANGOR`, etc.)
+    if "NW_LLYN_ANGLESEY" in fid or "NW_ERYRI_NORTH" in fid:
+        return False
+
     badge = str(feat.get("properties", {}).get("plainBadge", "")).upper()
     if badge in LAND_ONLY_BADGES:
         return is_on_wales_land(lon, lat)
@@ -1048,6 +1108,8 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
         }
 
     if tags.get("man_made") == "mast":
+        if not is_on_wales_land(lon, lat):
+            return None
         return {
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
@@ -1139,7 +1201,7 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
 
 
 def harvest_live_overpass() -> List[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/3.8 (https://github.com/LeonOsiris/datum-zero-data)"}
+    headers = {"User-Agent": "DatumZero-ETL/3.9 (https://github.com/LeonOsiris/datum-zero-data)"}
     features: List[Dict[str, Any]] = []
     seen = set()
 
@@ -1215,7 +1277,7 @@ class WalesPbfHandler(osmium.SimpleHandler):
 
 
 def download_pbf_with_resume(dest_path: Path, max_attempts: int = 5) -> bool:
-    base_headers = {"User-Agent": "DatumZero-ETL/3.8 (https://github.com/LeonOsiris/datum-zero-data)"}
+    base_headers = {"User-Agent": "DatumZero-ETL/3.9 (https://github.com/LeonOsiris/datum-zero-data)"}
     total_size: Optional[int] = None
 
     for attempt in range(1, max_attempts + 1):
@@ -1298,14 +1360,14 @@ def harvest_live_pbf() -> List[Dict[str, Any]]:
 
 def build_rural_and_regional_points() -> List[Dict[str, Any]]:
     """Deterministic on-land rural & regional Wales point nodes."""
-    rng = random.Random(20261208)
+    rng = random.Random(20261209)
     features: List[Dict[str, Any]] = []
     idx = 1
 
     for hub_code, hub_label, clon, clat, dlon, dlat in RURAL_WELSH_CLUSTERS:
         placed = 0
         attempts = 0
-        while placed < 28 and attempts < 250:
+        while placed < 28 and attempts < 300:
             attempts += 1
             cat, badge, summary, cat_label, color, weight, metric, action = RURAL_TEMPLATES[placed % len(RURAL_TEMPLATES)]
             angle = rng.uniform(0, 2 * math.pi)
@@ -1451,10 +1513,15 @@ def existing_point_features(path: Path) -> List[Dict[str, Any]]:
         if not isinstance(feats, list):
             return []
         valid_pts: List[Dict[str, Any]] = []
+        purged = 0
         for f in feats:
             if isinstance(f, dict) and f.get("geometry", {}).get("type") == "Point":
                 if is_valid_point_placement(f):
                     valid_pts.append(f)
+                else:
+                    purged += 1
+        if purged > 0:
+            logging.info("Purged %d legacy offshore/invalid point features from existing dataset.", purged)
         return valid_pts
     except Exception:
         return []
@@ -1478,7 +1545,7 @@ def main() -> None:
     for i, f in enumerate(live_osm):
         merged_pts[str(f.get("properties", {}).get("id", f"live_{i}"))] = f
 
-    point_features = list(merged_pts.values())
+    point_features = [f for f in merged_pts.values() if is_valid_point_placement(f)]
     all_features = baseline + point_features
 
     deduped: Dict[str, Dict[str, Any]] = {}
