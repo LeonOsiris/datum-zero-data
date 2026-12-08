@@ -1610,8 +1610,8 @@ def build_baseline_features() -> List[Dict[str, Any]]:
                 "categoryLabel": node["categoryLabel"],
                 "accentColor": node["accentColor"],
                 "threatWeight": float(node["threatWeight"]),
-                "primaryMetric": node["metric"],
-                "operationalAction": node["action"],
+                "primaryMetric": node["primaryMetric"],
+                "operationalAction": node["operationalAction"],
             },
         })
 
