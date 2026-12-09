@@ -80,6 +80,15 @@ LAND_ONLY_BADGES = {
     "PUB",
     "RESTAURANT",
     "CAFE & TAKEAWAY",
+    "HOTEL",
+    "HOSTELS/B&B'S",
+    "HOSTEL",
+    "GUEST HOUSE / B&B",
+    "CAMPING",
+    "CAMP SITE / CARAVAN",
+    "REST POINT",
+    "MECHANICS GARAGE",
+    "GARAGE / AUTO REPAIR",
 }
 
 # Approximate Wales mainland & Anglesey land polygons (with ~1.5 km coastal buffer)
@@ -1773,6 +1782,37 @@ def make_three_ring_cloud_polygons(
     return out
 
 
+def extract_contact_meta(tags: Dict[str, Any]) -> Dict[str, str]:
+    phone = str(
+        tags.get("phone")
+        or tags.get("contact:phone")
+        or tags.get("telephone")
+        or ""
+    ).strip()
+    email = str(
+        tags.get("email")
+        or tags.get("contact:email")
+        or ""
+    ).strip()
+    website = str(
+        tags.get("website")
+        or tags.get("contact:website")
+        or tags.get("url")
+        or ""
+    ).strip()
+    meta: Dict[str, str] = {}
+    if phone:
+        meta["phone"] = phone
+    if email:
+        meta["email"] = email
+    if website:
+        meta["website"] = website
+    parts = [p for p in [f"Tel: {phone}" if phone else "", f"Email: {email}" if email else "", f"Web: {website}" if website else ""] if p]
+    if parts:
+        meta["contactInfo"] = " | ".join(parts)
+    return meta
+
+
 def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if tags.get("amenity") == "pharmacy":
         if not is_on_wales_land(lon, lat):
@@ -1985,6 +2025,119 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
 
     shop_val = str(tags.get("shop", "")).lower()
     amenity_val = str(tags.get("amenity", "")).lower()
+    tourism_val = str(tags.get("tourism", "")).lower()
+    if tourism_val == "hotel":
+        if not is_on_wales_land(lon, lat):
+            return None
+        props_out: Dict[str, Any] = {
+            "id": f"SHELTER_HOTEL_{raw_id}",
+            "name": tags.get("name", "Hotel"),
+            "category": "baseline",
+            "plainBadge": "HOTEL",
+            "plainSummary": "Hotel accommodation reference point for shelter or rest.",
+            "categoryLabel": "SHELTER & ACCOMMODATION | HOTEL",
+            "accentColor": "#84CC16",
+            "threatWeight": 0.0,
+            "primaryMetric": "Hotel Accommodation",
+            "operationalAction": "Verify room availability and local access conditions.",
+        }
+        props_out.update(extract_contact_meta(tags))
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": props_out,
+        }
+
+    if tourism_val in ("hostel", "guest_house", "bed_and_breakfast", "chalet", "apartment"):
+        if not is_on_wales_land(lon, lat):
+            return None
+        badge = "HOSTEL" if tourism_val == "hostel" else "GUEST HOUSE / B&B"
+        default_name = "Hostel" if tourism_val == "hostel" else "Guest House / B&B"
+        props_out = {
+            "id": f"SHELTER_BNB_{raw_id}",
+            "name": tags.get("name", default_name),
+            "category": "baseline",
+            "plainBadge": badge,
+            "plainSummary": "Hostel or bed-and-breakfast shelter reference point.",
+            "categoryLabel": "SHELTER & ACCOMMODATION | HOSTELS/B&B'S",
+            "accentColor": "#65A30D",
+            "threatWeight": 0.0,
+            "primaryMetric": badge,
+            "operationalAction": "Confirm availability and check-in details directly with host.",
+        }
+        props_out.update(extract_contact_meta(tags))
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": props_out,
+        }
+
+    if tourism_val in ("camp_site", "caravan_site"):
+        if not is_on_wales_land(lon, lat):
+            return None
+        props_out = {
+            "id": f"SHELTER_CAMP_{raw_id}",
+            "name": tags.get("name", "Campsite / Caravan Site"),
+            "category": "baseline",
+            "plainBadge": "CAMPING",
+            "plainSummary": "Designated campsite or caravan pitch reference point.",
+            "categoryLabel": "SHELTER & ACCOMMODATION | CAMPING",
+            "accentColor": "#A3E635",
+            "threatWeight": 0.0,
+            "primaryMetric": "Campsite / Caravan Pitch",
+            "operationalAction": "Observe site rules, pitch safety, and weather advisories.",
+        }
+        props_out.update(extract_contact_meta(tags))
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": props_out,
+        }
+
+    if tags.get("amenity") == "bench" or tags.get("highway") == "rest_area":
+        if not is_on_wales_land(lon, lat):
+            return None
+        props_out = {
+            "id": f"SHELTER_REST_{raw_id}",
+            "name": tags.get("name", "Trail / Roadside Rest Point"),
+            "category": "baseline",
+            "plainBadge": "REST POINT",
+            "plainSummary": "Rest bench or roadside rest point for short recovery pauses.",
+            "categoryLabel": "SHELTER & ACCOMMODATION | REST POINTS",
+            "accentColor": "#BEF264",
+            "threatWeight": 0.0,
+            "primaryMetric": "Rest Point / Seating",
+            "operationalAction": "Use for short pauses; carry weather protection and water.",
+        }
+        props_out.update(extract_contact_meta(tags))
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": props_out,
+        }
+
+    if shop_val in ("car_repair", "tyres", "motorcycle"):
+        if not is_on_wales_land(lon, lat):
+            return None
+        props_out = {
+            "id": f"TRAVEL_GARAGE_{raw_id}",
+            "name": tags.get("name", "Vehicle Mechanics Garage"),
+            "category": "baseline",
+            "plainBadge": "MECHANICS GARAGE",
+            "plainSummary": "Vehicle repair / tyre / mechanics workshop reference point.",
+            "categoryLabel": "TRAVEL INFRASTRUCTURE | MECHANICS GARAGES",
+            "accentColor": "#FBBF24",
+            "threatWeight": 0.0,
+            "primaryMetric": "Vehicle Repair & Mechanics",
+            "operationalAction": "Call ahead to confirm workshop hours and mechanical availability.",
+        }
+        props_out.update(extract_contact_meta(tags))
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": props_out,
+        }
+
     if shop_val == "supermarket":
         if not is_on_wales_land(lon, lat):
             return None
@@ -2226,7 +2379,9 @@ def harvest_live_overpass() -> List[Dict[str, Any]]:
           nwr["waterway"="waterfall"]({bbox_str});
           nwr["natural"="waterfall"]({bbox_str});
           nwr["amenity"~"^(drinking_water|shelter|hospital|clinic|pharmacy|fire_station|ferry_terminal|fuel|pub|restaurant|cafe|fast_food)$"]({bbox_str});
-          nwr["shop"~"^(supermarket|convenience|general|greengrocer|bakery|butcher|farm|deli)$"]({bbox_str});
+          nwr["shop"~"^(supermarket|convenience|general|greengrocer|bakery|butcher|farm|deli|car_repair|tyres)$"]({bbox_str});
+          nwr["tourism"~"^(hotel|hostel|guest_house|bed_and_breakfast|camp_site|caravan_site|wilderness_hut|alpine_hut)$"]({bbox_str});
+          node["amenity"="bench"]({bbox_str});
           node["railway"~"^(station|halt)$"]({bbox_str});
           nwr["man_made"~"^(water_well|water_tower|reservoir_covered|mast|slipway)$"]({bbox_str});
           nwr["tourism"~"^(wilderness_hut|alpine_hut)$"]({bbox_str});
