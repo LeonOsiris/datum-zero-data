@@ -72,6 +72,14 @@ LAND_ONLY_BADGES = {
     "FIRE & RESCUE STATION",
     "MOUNTAIN RESCUE BASE",
     "RIVER FLOOD GAUGE",
+    "WATERFALL",
+    "PETROL STATION",
+    "RAIL STATION",
+    "SUPERMARKET",
+    "FOOD STORE",
+    "PUB",
+    "RESTAURANT",
+    "CAFE & TAKEAWAY",
 }
 
 # Approximate Wales mainland & Anglesey land polygons (with ~1.5 km coastal buffer)
@@ -336,6 +344,477 @@ VERIFIED_NRW_GAUGES: List[Dict[str, Any]] = [
 ]
 
 VERIFIED_RURAL_AND_INFRA_NODES: List[Dict[str, Any]] = [
+    # --- VERIFIED WELSH WATERFALLS (Water section) ---
+    {
+        "id": "RESUPPLY_WF_ABER_FALLS",
+        "name": "Aber Falls (Rhaeadr Fawr — Abergwyngregyn)",
+        "coords": [-3.9968, 53.2188],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "120ft mountain waterfall on Afon Goch in northern Carneddau. Filter or boil 60s before drinking.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | CARNEDDAU",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Perennial Mountain Waterfall | Boil 60s",
+        "operationalAction": "Filter with 0.1-micron filter or boil 60s; watch wet rock near plunge pool.",
+    },
+    {
+        "id": "RESUPPLY_WF_SWALLOW_FALLS",
+        "name": "Swallow Falls (Rhaeadr Ewynnol — Betws-y-Coed)",
+        "coords": [-3.8358, 53.0958],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "Multi-tier cascade on Afon Llugwy west of Betws-y-Coed. Filter or boil 60s before drinking.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | CONWY VALLEY",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Afon Llugwy Cascade | Filter or Boil 60s",
+        "operationalAction": "Keep clear of fast water in spate; filter or boil before drinking.",
+    },
+    {
+        "id": "RESUPPLY_WF_CONWY_FALLS",
+        "name": "Conwy Falls (Rhaeadr y Graig Lwyd — Penmachno)",
+        "coords": [-3.7885, 53.0695],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "Gorge waterfall on the upper River Conwy near the A5/B4406 junction. Filter or boil 60s.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | UPPER CONWY",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Upper River Conwy Gorge | Boil 60s",
+        "operationalAction": "Steep gorge banks; filter or boil untreated river water before consumption.",
+    },
+    {
+        "id": "RESUPPLY_WF_CEUNANT_MAWR",
+        "name": "Ceunant Mawr Waterfall (Llanberis)",
+        "coords": [-4.1292, 53.1128],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "100ft waterfall on Afon Arddu above Llanberis village. Filter or boil 60s before drinking.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | LLANBERIS",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Afon Arddu Cascade | Filter or Boil 60s",
+        "operationalAction": "Filter with 0.1-micron filter or boil 60s before drinking.",
+    },
+    {
+        "id": "RESUPPLY_WF_WATKINS_FALLS",
+        "name": "Watkin Path Cascades (Afon Cwm Llan — Eryri)",
+        "coords": [-4.0585, 53.0425],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "Series of clear mountain cascades and pools on the southern flanks of Yr Wyddfa. Filter or boil 60s.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | NANTGWYNANT",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Upland Cascades | Filter or Boil 60s",
+        "operationalAction": "Filter or boil 60s before drinking; avoid high flow after heavy rain.",
+    },
+    {
+        "id": "RESUPPLY_WF_RHAEADR_DU_MAENTWROG",
+        "name": "Rhaeadr Ddu & Coed Felinrhyd Cascades (Maentwrog)",
+        "coords": [-3.9895, 52.9465],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "Woodland waterfall on Afon Prysor in Vale of Ffestiniog. Filter or boil 60s before drinking.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | MEIRIONNYDD",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Afon Prysor Cascade | Boil 60s",
+        "operationalAction": "Filter with 0.1-micron filter or boil 60s before drinking.",
+    },
+    {
+        "id": "RESUPPLY_WF_DOLGOCH",
+        "name": "Dolgoch Falls (Tywyn / Talyllyn)",
+        "coords": [-3.9815, 52.6175],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "Three-tier ravine waterfall near Dolgoch station in southern Meirionnydd. Filter or boil 60s.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | DYSYNNI",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Three-Tier Ravine Fall | Boil 60s",
+        "operationalAction": "Filter or boil 60s before drinking; watch slippery gorge steps.",
+    },
+    {
+        "id": "RESUPPLY_WF_PISTYLL_RHAEADR",
+        "name": "Pistyll Rhaeadr (Llanrhaeadr-ym-Mochnant — Berwyn)",
+        "coords": [-3.3792, 52.8552],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "240ft single-drop waterfall in the Berwyn Mountains on Afon Disgynfa. Filter or boil 60s.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | BERWYN",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "240ft Berwyn Cascade | Filter or Boil 60s",
+        "operationalAction": "Filter with 0.1-micron filter or boil 60s before drinking.",
+    },
+    {
+        "id": "RESUPPLY_WF_DEVILS_BRIDGE",
+        "name": "Mynach Falls / Devil's Bridge (Pontarfynach)",
+        "coords": [-3.8505, 52.3768],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "300ft stepped gorge waterfalls on Afon Mynach above the Rheidol valley. Filter or boil 60s.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | CEREDIGION",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Afon Mynach Gorge Falls | Boil 60s",
+        "operationalAction": "Filter or boil 60s before drinking; steep gorge paths.",
+    },
+    {
+        "id": "RESUPPLY_WF_HENRHYD",
+        "name": "Henrhyd Falls (Coelbren — Bannau Brycheiniog)",
+        "coords": [-3.6615, 51.7972],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "90ft waterfall on Nant Llech in the western Brecon Beacons. Filter or boil 60s before drinking.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | BANNAU BRYCHEINIOG",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "90ft Nant Llech Fall | Boil 60s",
+        "operationalAction": "Filter with 0.1-micron filter or boil 60s before drinking.",
+    },
+    {
+        "id": "RESUPPLY_WF_SGWD_YR_EIRA",
+        "name": "Sgwd yr Eira & Four Waterfalls (Ystradfellte)",
+        "coords": [-3.5625, 51.7905],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "Afon Hepste & Mellte waterfall corridor in Waterfall Country. Filter or boil 60s before drinking.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | YSTRADFELLTE",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Hepste & Mellte Cascades | Boil 60s",
+        "operationalAction": "Filter or boil 60s before drinking; flash-flood risk in gorge during heavy rain.",
+    },
+    {
+        "id": "RESUPPLY_WF_BLAEN_Y_GLYN",
+        "name": "Blaen y Glyn Cascades (Talybont-on-Usk)",
+        "coords": [-3.3620, 51.8495],
+        "category": "resupply",
+        "plainBadge": "WATERFALL",
+        "plainSummary": "Series of upland waterfalls on Caerfanell above Talybont Reservoir. Filter or boil 60s.",
+        "categoryLabel": "HYDROLOGY / WATERFALL | TALYBONT",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Caerfanell Cascades | Boil 60s",
+        "operationalAction": "Filter with 0.1-micron filter or boil 60s before drinking.",
+    },
+    # --- VERIFIED WELSH HOSPITALS & MINOR INJURY UNITS (Medical & Trauma) ---
+    {
+        "id": "MEDICAL_HOSP_YSBYTY_GWYNEDD",
+        "name": "Ysbyty Gwynedd (Bangor — Major A&E)",
+        "coords": [-4.1605, 53.2088],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "NHS Wales acute district general hospital with 24/7 Emergency Department (A&E).",
+        "categoryLabel": "NHS WALES HOSPITAL | BETSI CADWALADR",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Emergency Department (A&E)",
+        "operationalAction": "Call 999 in life-threatening emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_YSBYTY_GLAN_CLWYD",
+        "name": "Ysbyty Glan Clwyd (Bodelwyddan — Major A&E)",
+        "coords": [-3.4935, 53.2712],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "NHS Wales acute hospital with 24/7 Emergency Department serving North-Central Wales.",
+        "categoryLabel": "NHS WALES HOSPITAL | BETSI CADWALADR",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Emergency Department (A&E)",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care routing.",
+    },
+    {
+        "id": "MEDICAL_HOSP_WREXHAM_MAELOR",
+        "name": "Wrexham Maelor Hospital (Major A&E)",
+        "coords": [-3.0112, 53.0472],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "NHS Wales acute hospital with 24/7 Emergency Department serving North-East Wales.",
+        "categoryLabel": "NHS WALES HOSPITAL | BETSI CADWALADR",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Emergency Department (A&E)",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_YSBYTY_ALLTWEN",
+        "name": "Ysbyty Alltwen (Tremadog / Porthmadog)",
+        "coords": [-4.1425, 52.9368],
+        "category": "medical",
+        "plainBadge": "MEDICAL CLINIC",
+        "plainSummary": "Community hospital & local care hub serving Dwyfor and western Eryri.",
+        "categoryLabel": "NHS WALES COMMUNITY HOSPITAL | DWYFOR",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "Community Hospital | Call NHS 111 First",
+        "operationalAction": "Contact NHS 111 before attending minor injury / community services.",
+    },
+    {
+        "id": "MEDICAL_HOSP_DOLGELLAU",
+        "name": "Dolgellau & Barmouth District Hospital",
+        "coords": [-3.8825, 52.7425],
+        "category": "medical",
+        "plainBadge": "MEDICAL CLINIC",
+        "plainSummary": "Community hospital serving southern Meirionnydd. Call NHS 111 for urgent access.",
+        "categoryLabel": "NHS WALES COMMUNITY HOSPITAL | MEIRIONNYDD",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "Community Hospital | Call NHS 111 First",
+        "operationalAction": "Call NHS 111 for urgent assessment or 999 in emergencies.",
+    },
+    {
+        "id": "MEDICAL_HOSP_BRONGLAIS",
+        "name": "Bronglais General Hospital (Aberystwyth — A&E)",
+        "coords": [-4.0715, 52.4162],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "NHS Wales acute hospital with 24/7 Emergency Department serving Mid-Wales & Ceredigion.",
+        "categoryLabel": "NHS WALES HOSPITAL | HYWEL DDA",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Mid-Wales Emergency Department (A&E)",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_GLANGWILI",
+        "name": "Glangwili General Hospital (Carmarthen — A&E)",
+        "coords": [-4.2875, 51.8665],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "NHS Wales acute general hospital with 24/7 Emergency Department in Carmarthen.",
+        "categoryLabel": "NHS WALES HOSPITAL | HYWEL DDA",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Emergency Department (A&E)",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_WITHYBUSH",
+        "name": "Withybush General Hospital (Haverfordwest — A&E)",
+        "coords": [-4.9665, 51.8125],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "NHS Wales general hospital with 24/7 Emergency Department serving Pembrokeshire.",
+        "categoryLabel": "NHS WALES HOSPITAL | HYWEL DDA",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Pembrokeshire Emergency Department",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_MORRISTON",
+        "name": "Morriston Hospital (Swansea — Major Trauma & A&E)",
+        "coords": [-3.9355, 51.6845],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "Major acute hospital & regional trauma centre with 24/7 Emergency Department.",
+        "categoryLabel": "NHS WALES HOSPITAL | SWANSEA BAY",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Emergency & Major Trauma Centre",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_PRINCESS_OF_WALES",
+        "name": "Princess of Wales Hospital (Bridgend — A&E)",
+        "coords": [-3.5755, 51.5192],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "NHS Wales acute hospital with 24/7 Emergency Department serving Bridgend & valleys.",
+        "categoryLabel": "NHS WALES HOSPITAL | CWM TAF MORGANNWG",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Emergency Department (A&E)",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_PRINCE_CHARLES",
+        "name": "Prince Charles Hospital (Merthyr Tydfil — A&E)",
+        "coords": [-3.3855, 51.7662],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "NHS Wales acute hospital with 24/7 Emergency Department serving Heads of the Valleys.",
+        "categoryLabel": "NHS WALES HOSPITAL | CWM TAF MORGANNWG",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Emergency Department (A&E)",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_UHW_CARDIFF",
+        "name": "University Hospital of Wales (Cardiff — Major Trauma & A&E)",
+        "coords": [-3.1895, 51.5065],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "National tertiary hospital & Major Trauma Centre for South Wales with 24/7 A&E.",
+        "categoryLabel": "NHS WALES HOSPITAL | CARDIFF & VALE",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Major Trauma & Emergency Department",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    {
+        "id": "MEDICAL_HOSP_GRANGE_CWMBRAN",
+        "name": "The Grange University Hospital (Cwmbran — Major A&E)",
+        "coords": [-3.0215, 51.6352],
+        "category": "medical",
+        "plainBadge": "HOSPITAL / A&E",
+        "plainSummary": "Specialist & Critical Care Centre with 24/7 Emergency Department serving Gwent.",
+        "categoryLabel": "NHS WALES HOSPITAL | ANEURIN BEVAN",
+        "accentColor": "#10B981",
+        "threatWeight": 0.0,
+        "primaryMetric": "24/7 Specialist & Critical Care A&E",
+        "operationalAction": "Call 999 in emergencies or NHS 111 for urgent care guidance.",
+    },
+    # --- VERIFIED WELSH RAIL STATIONS (Travel section) ---
+    {
+        "id": "TRAVEL_RAIL_HOLYHEAD",
+        "name": "Holyhead Rail & Ferry Interchange",
+        "coords": [-4.6322, 53.3082],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Western terminus of the North Wales Coast Line adjacent to Holyhead ferry port.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | ANGLESEY",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "North Wales Coast Line Terminus",
+        "operationalAction": "Verify Transport for Wales service status during severe coastal storms.",
+    },
+    {
+        "id": "TRAVEL_RAIL_BANGOR",
+        "name": "Bangor (Gwynedd) Rail Station",
+        "coords": [-4.1355, 53.2232],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Principal North-West Wales mainline rail station serving Bangor and Eryri.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | GWYNEDD",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "North Wales Mainline Hub",
+        "operationalAction": "Verify rail status and local bus/road connections before travel.",
+    },
+    {
+        "id": "TRAVEL_RAIL_LLANDUDNO_JCT",
+        "name": "Llandudno Junction Rail Interchange",
+        "coords": [-3.8065, 53.2852],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Key interchange linking the North Wales Coast Line and the Conwy Valley Line to Blaenau Ffestiniog.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | CONWY",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "Coast & Conwy Valley Rail Junction",
+        "operationalAction": "Check Conwy Valley Line flood advisories during heavy rainfall.",
+    },
+    {
+        "id": "TRAVEL_RAIL_BLAENAU_FFESTINIOG",
+        "name": "Blaenau Ffestiniog Rail Station",
+        "coords": [-3.9385, 52.9935],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Upland rail terminus linking the Conwy Valley Line and Ffestiniog narrow-gauge corridor.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | FFESTINIOG",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "Conwy Valley Upland Terminus",
+        "operationalAction": "Verify line status during winter weather or valley flood alerts.",
+    },
+    {
+        "id": "TRAVEL_RAIL_PWLLHELI",
+        "name": "Pwllheli Rail Station (Cambrian Coast Terminus)",
+        "coords": [-4.4148, 52.8882],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Western terminus of the Cambrian Coast Line serving the Llŷn Peninsula.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | LLYN",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "Cambrian Coast Line Terminus",
+        "operationalAction": "Check coastal wave-overtopping advisories along Cambrian Coast Line in storms.",
+    },
+    {
+        "id": "TRAVEL_RAIL_PORTHMADOG",
+        "name": "Porthmadog Rail Station",
+        "coords": [-4.1325, 52.9295],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Cambrian Coast Line rail station serving Porthmadog and southern Eryri.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | GWYNEDD",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "Cambrian Coast Line Station",
+        "operationalAction": "Verify rail status during high spring tides and coastal gales.",
+    },
+    {
+        "id": "TRAVEL_RAIL_MACHYNLLETH",
+        "name": "Machynlleth Rail Junction",
+        "coords": [-3.8545, 52.5938],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Central Cambrian Line junction where services divide for Aberystwyth and Pwllheli.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | DYFI VALLEY",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "Cambrian Mainline & Coast Junction",
+        "operationalAction": "Watch River Dyfi floodplain advisories at A487 bridge during heavy rain.",
+    },
+    {
+        "id": "TRAVEL_RAIL_ABERYSTWYTH",
+        "name": "Aberystwyth Rail Station",
+        "coords": [-4.0815, 52.4142],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Mid-Wales rail terminus linking Ceredigion with Machynlleth, Newtown, and Shrewsbury.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | CEREDIGION",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "Mid-Wales Cambrian Terminus",
+        "operationalAction": "Verify rail status before long-distance eastbound transit.",
+    },
+    {
+        "id": "TRAVEL_RAIL_CARMARTHEN",
+        "name": "Carmarthen Rail Station",
+        "coords": [-4.3065, 51.8535],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Key South-West Wales rail junction serving Pembrokeshire and West Wales branches.",
+        "categoryLabel": "TRANSPORT FOR WALES RAIL | CARMARTHEN",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "West Wales Rail Junction",
+        "operationalAction": "Verify Tywi valley flood advisories during severe rainfall.",
+    },
+    {
+        "id": "TRAVEL_RAIL_SWANSEA",
+        "name": "Swansea High Street Rail Station",
+        "coords": [-3.9412, 51.6252],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Major South-West Wales mainline rail terminus.",
+        "categoryLabel": "TRANSPORT FOR WALES / GWR RAIL | SWANSEA",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "South Wales Mainline Hub",
+        "operationalAction": "Check mainline status and local onward transit.",
+    },
+    {
+        "id": "TRAVEL_RAIL_CARDIFF_CENTRAL",
+        "name": "Cardiff Central Rail Station",
+        "coords": [-3.1792, 51.4758],
+        "category": "baseline",
+        "plainBadge": "RAIL STATION",
+        "plainSummary": "Primary national rail interchange connecting South Wales Mainline and Valleys lines.",
+        "categoryLabel": "TRANSPORT FOR WALES / GWR RAIL | CARDIFF",
+        "accentColor": "#38BDF8",
+        "threatWeight": 0.0,
+        "primaryMetric": "National Rail Interchange",
+        "operationalAction": "Verify mainline and Valleys network status during alerts.",
+    },
     {
         "id": "BASELINE_LLYN_ABERDARON_HEAD",
         "name": "Aberdaron & Porth Meudwy Coastal Watch Hub",
@@ -1270,6 +1749,168 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
                 "operationalAction": "Use for emergency storm shelter; carry insulation and water filter.",
             },
         }
+    if tags.get("waterway") == "waterfall" or tags.get("natural") == "waterfall":
+        if not is_on_wales_land(lon, lat):
+            return None
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"RESUPPLY_WF_{raw_id}",
+                "name": tags.get("name", "Mountain / Stream Waterfall"),
+                "category": "resupply",
+                "plainBadge": "WATERFALL",
+                "plainSummary": "Flowing surface waterfall/cascade. Filter (0.1um) or boil 60s before drinking.",
+                "categoryLabel": "OSM HYDROLOGY / WATERFALL",
+                "accentColor": "#00E5FF",
+                "threatWeight": 0.0,
+                "primaryMetric": "Surface Waterfall | Filter or Boil 60s",
+                "operationalAction": "Filter with 0.1-micron filter or boil 60s; watch wet rock and high spate flow.",
+            },
+        }
+
+    if tags.get("amenity") == "fuel":
+        if not is_on_wales_land(lon, lat):
+            return None
+        brand = tags.get("brand") or tags.get("operator") or ""
+        default_fuel_name = f"{brand} Petrol Station".strip() if brand else "Petrol & Fuel Station"
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"TRAVEL_FUEL_{raw_id}",
+                "name": tags.get("name", default_fuel_name),
+                "category": "baseline",
+                "plainBadge": "PETROL STATION",
+                "plainSummary": "Road fuel station & forecourt reference point (grid power required for pumps).",
+                "categoryLabel": "FUEL & ROAD CORRIDOR RESUPPLY",
+                "accentColor": "#F59E0B",
+                "threatWeight": 0.0,
+                "primaryMetric": "Road Fuel Forecourt | Grid Dependent",
+                "operationalAction": "Refuel early ahead of severe weather or grid outage advisories.",
+            },
+        }
+
+    if tags.get("railway") in ("station", "halt"):
+        if not is_on_wales_land(lon, lat):
+            return None
+        if tags.get("station") == "miniature":
+            return None
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"TRAVEL_RAIL_{raw_id}",
+                "name": tags.get("name", "Rail Station"),
+                "category": "baseline",
+                "plainBadge": "RAIL STATION",
+                "plainSummary": "Passenger rail station or halt along the Welsh rail network.",
+                "categoryLabel": "RAIL TRANSIT NODE",
+                "accentColor": "#38BDF8",
+                "threatWeight": 0.0,
+                "primaryMetric": "Passenger Rail Stop",
+                "operationalAction": "Verify Transport for Wales / GWR service status during weather alerts.",
+            },
+        }
+
+    shop_val = str(tags.get("shop", "")).lower()
+    amenity_val = str(tags.get("amenity", "")).lower()
+    if shop_val == "supermarket":
+        if not is_on_wales_land(lon, lat):
+            return None
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"FOOD_SUPERMARKET_{raw_id}",
+                "name": tags.get("name", "Supermarket"),
+                "category": "resupply",
+                "plainBadge": "SUPERMARKET",
+                "plainSummary": "Large grocery & provisions supermarket.",
+                "categoryLabel": "FOOD & PROVISIONS | SUPERMARKET",
+                "accentColor": "#7B8CFF",
+                "threatWeight": 0.0,
+                "primaryMetric": "Supermarket Provisions Node",
+                "operationalAction": "Verify local opening status; requires grid/backup power for card tills.",
+            },
+        }
+    if shop_val in ("convenience", "general", "greengrocer", "bakery", "butcher", "farm", "deli"):
+        if not is_on_wales_land(lon, lat):
+            return None
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"FOOD_STORE_{raw_id}",
+                "name": tags.get("name", "Local Food Store"),
+                "category": "resupply",
+                "plainBadge": "FOOD STORE",
+                "plainSummary": "Local convenience or specialist food store.",
+                "categoryLabel": "FOOD & PROVISIONS | FOOD STORE",
+                "accentColor": "#7B8CFF",
+                "threatWeight": 0.0,
+                "primaryMetric": "Local Food Store Node",
+                "operationalAction": "Carry cash backup in case local card terminals lose connectivity.",
+            },
+        }
+    if amenity_val == "pub":
+        if not is_on_wales_land(lon, lat):
+            return None
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"FOOD_PUB_{raw_id}",
+                "name": tags.get("name", "Public House / Inn"),
+                "category": "resupply",
+                "plainBadge": "PUB",
+                "plainSummary": "Local pub or village inn; often a community focal point in rural Wales.",
+                "categoryLabel": "FOOD & COMMUNITY HUB | PUB",
+                "accentColor": "#7B8CFF",
+                "threatWeight": 0.0,
+                "primaryMetric": "Public House / Village Inn",
+                "operationalAction": "Verify local opening hours.",
+            },
+        }
+    if amenity_val == "restaurant":
+        if not is_on_wales_land(lon, lat):
+            return None
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"FOOD_RESTAURANT_{raw_id}",
+                "name": tags.get("name", "Restaurant"),
+                "category": "resupply",
+                "plainBadge": "RESTAURANT",
+                "plainSummary": "Prepared-food restaurant location.",
+                "categoryLabel": "FOOD & PROVISIONS | RESTAURANT",
+                "accentColor": "#7B8CFF",
+                "threatWeight": 0.0,
+                "primaryMetric": "Restaurant Node",
+                "operationalAction": "Verify local opening status.",
+            },
+        }
+    if amenity_val in ("cafe", "fast_food"):
+        if not is_on_wales_land(lon, lat):
+            return None
+        return {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+            "properties": {
+                "id": f"FOOD_CAFE_{raw_id}",
+                "name": tags.get("name", "Cafe / Takeaway"),
+                "category": "resupply",
+                "plainBadge": "CAFE & TAKEAWAY",
+                "plainSummary": "Cafe or takeaway hot-food outlet.",
+                "categoryLabel": "FOOD & PROVISIONS | CAFE & TAKEAWAY",
+                "accentColor": "#7B8CFF",
+                "threatWeight": 0.0,
+                "primaryMetric": "Cafe / Takeaway Node",
+                "operationalAction": "Verify local opening hours.",
+            },
+        }
+
     if tags.get("amenity") in ("hospital", "clinic"):
         if not is_on_wales_land(lon, lat):
             return None
@@ -1409,20 +2050,24 @@ def harvest_live_overpass() -> List[Dict[str, Any]]:
     for idx, (tile_name, (min_lon, min_lat, max_lon, max_lat)) in enumerate(WALES_QUERY_TILES):
         bbox_str = f"{min_lat},{min_lon},{max_lat},{max_lon}"
         query = f"""
-        [out:json][timeout:14];
+        [out:json][timeout:18];
         (
           node["natural"="spring"]({bbox_str});
-          node["amenity"~"^(drinking_water|shelter|hospital|clinic|pharmacy|fire_station|ferry_terminal)$"]({bbox_str});
-          node["man_made"~"^(water_well|water_tower|reservoir_covered|mast|slipway)$"]({bbox_str});
-          node["tourism"~"^(wilderness_hut|alpine_hut)$"]({bbox_str});
-          node["emergency"~"^(defibrillator|lifeboat_station|mountain_rescue)$"]({bbox_str});
-          node["aeroway"~"^(aerodrome|airstrip|helipad)$"]({bbox_str});
-          node["harbour"="yes"]({bbox_str});
-          node["seamark:harbour:category"]({bbox_str});
+          nwr["waterway"="waterfall"]({bbox_str});
+          nwr["natural"="waterfall"]({bbox_str});
+          nwr["amenity"~"^(drinking_water|shelter|hospital|clinic|pharmacy|fire_station|ferry_terminal|fuel|pub|restaurant|cafe|fast_food)$"]({bbox_str});
+          nwr["shop"~"^(supermarket|convenience|general|greengrocer|bakery|butcher|farm|deli)$"]({bbox_str});
+          node["railway"~"^(station|halt)$"]({bbox_str});
+          nwr["man_made"~"^(water_well|water_tower|reservoir_covered|mast|slipway)$"]({bbox_str});
+          nwr["tourism"~"^(wilderness_hut|alpine_hut)$"]({bbox_str});
+          nwr["emergency"~"^(defibrillator|lifeboat_station|mountain_rescue)$"]({bbox_str});
+          nwr["aeroway"~"^(aerodrome|airstrip|helipad)$"]({bbox_str});
+          nwr["harbour"="yes"]({bbox_str});
+          nwr["seamark:harbour:category"]({bbox_str});
           node["ford"="yes"]["highway"]({bbox_str});
           node["mountain_pass"="yes"]({bbox_str});
         );
-        out body;
+        out center;
         """
         tile_data = None
         for m_i in range(len(OVERPASS_MIRRORS)):
@@ -1440,12 +2085,16 @@ def harvest_live_overpass() -> List[Dict[str, Any]]:
             continue
 
         for el in tile_data.get("elements", []):
-            if el.get("type") != "node" or not el.get("id"):
+            el_type = el.get("type")
+            if el_type not in ("node", "way", "relation") or not el.get("id"):
                 continue
-            raw_id = f"node_{el['id']}"
-            if raw_id in seen or el.get("lat") is None or el.get("lon") is None:
+            raw_id = f"{el_type}_{el['id']}"
+            center = el.get("center") or {}
+            lat = el.get("lat") if el.get("lat") is not None else center.get("lat")
+            lon = el.get("lon") if el.get("lon") is not None else center.get("lon")
+            if raw_id in seen or lat is None or lon is None:
                 continue
-            feat = build_point_feature(raw_id, float(el["lon"]), float(el["lat"]), el.get("tags", {}))
+            feat = build_point_feature(raw_id, float(lon), float(lat), el.get("tags", {}))
             if feat and is_valid_point_placement(feat):
                 seen.add(raw_id)
                 features.append(feat)
@@ -1462,19 +2111,35 @@ class WalesPbfHandler(osmium.SimpleHandler):
         self.features: List[Dict[str, Any]] = []
         self.seen = set()
 
-    def node(self, n: osmium.osm.Node) -> None:
-        if not n.location.valid():
-            return
-        lon, lat = float(n.location.lon), float(n.location.lat)
+    def _handle_point(self, raw_id: str, lon: float, lat: float, tags: Dict[str, Any]) -> None:
         if not (WALES_BBOX[0] <= lon <= WALES_BBOX[2] and WALES_BBOX[1] <= lat <= WALES_BBOX[3]):
             return
-        raw_id = f"node_{n.id}"
         if raw_id in self.seen:
             return
-        feat = build_point_feature(raw_id, lon, lat, {k: v for k, v in n.tags})
+        feat = build_point_feature(raw_id, lon, lat, tags)
         if feat and is_valid_point_placement(feat):
             self.seen.add(raw_id)
             self.features.append(feat)
+
+    def node(self, n: osmium.osm.Node) -> None:
+        if not n.location.valid():
+            return
+        self._handle_point(
+            f"node_{n.id}",
+            float(n.location.lon),
+            float(n.location.lat),
+            {k: v for k, v in n.tags},
+        )
+
+    def way(self, w: osmium.osm.Way) -> None:
+        if not w.tags:
+            return
+        coords = [(float(nd.lon), float(nd.lat)) for nd in w.nodes if nd.location.valid()]
+        if not coords:
+            return
+        lon = sum(c[0] for c in coords) / len(coords)
+        lat = sum(c[1] for c in coords) / len(coords)
+        self._handle_point(f"way_{w.id}", lon, lat, {k: v for k, v in w.tags})
 
 
 def download_pbf_with_resume(dest_path: Path, max_attempts: int = 5) -> bool:
@@ -1551,7 +2216,7 @@ def harvest_live_pbf() -> List[Dict[str, Any]]:
         try:
             handler = WalesPbfHandler()
             logging.info("Parsing Wales PBF nodes with osmium...")
-            handler.apply_file(str(pbf_path), locations=False)
+            handler.apply_file(str(pbf_path), locations=True)
             logging.info("Geofabrik PBF harvested %d valid OSM features.", len(handler.features))
             return handler.features
         except Exception as exc:
