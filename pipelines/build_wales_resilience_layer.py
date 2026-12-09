@@ -1,15 +1,12 @@
 """
 pipelines/build_wales_resilience_layer.py
 Deterministic zero-token spatial ETL for Datum Zero (Wales).
-- Uses an accurate, concave-coastline Wales land mask (tracing Caernarfon Bay,
-  Cardigan Bay, Carmarthen Bay, Swansea Bay, Menai Strait, and Severn Estuary)
-  plus explicit sea-exclusion zones and purges legacy synthetic cluster points
-  (`RURAL_*` / `*_NW_LLYN_ANGLESEY_*`) so zero terrestrial points ever appear in the sea.
-- Populates verified on-land Welsh resilience points and harvests live OSM features
-  via Overpass / Geofabrik PBF with automatic existing-dataset preservation.
-- Includes verified offshore installations, offshore wind arrays, and Trinity House /
-  UKHO sea buoys in Welsh & adjacent waters (framed strictly around civil protection
-  and maritime safety per the National Security Act 2023).
+- Purges land-only point categories (pharmacies, springs, river fords, shelters, AEDs,
+  hospitals/clinics, mountain passes) that sit out at sea.
+- Populates inland/land-verified rural & regional Welsh resilience points.
+- Adds legitimate offshore installations & major sea/navigation buoys in Welsh/Irish Sea
+  and Bristol Channel waters (framed strictly around civil protection & maritime safety).
+- Preserves existing valid point & polygon features when live endpoints are unreachable.
 """
 
 import json
@@ -25,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import geopandas as gpd
 import osmium
 import requests
-from shapely.geometry import LineString, Point, Polygon, box, mapping
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box, mapping
 from shapely.ops import unary_union
 
 logging.basicConfig(
@@ -59,7 +56,7 @@ WALES_QUERY_TILES: List[Tuple[str, Tuple[float, float, float, float]]] = [
 
 MINOR_PATH_TYPES = {"footway", "path", "track", "bridleway", "cycleway", "steps"}
 
-# Terrestrial/on-land badges that must strictly sit on Welsh land
+# Point badges that represent terrestrial/on-land features and must never appear out at sea
 LAND_ONLY_BADGES = {
     "PHARMACY",
     "NATURAL WATER SPRING",
@@ -75,89 +72,49 @@ LAND_ONLY_BADGES = {
     "FIRE & RESCUE STATION",
     "MOUNTAIN RESCUE BASE",
     "RIVER FLOOD GAUGE",
-    "TELECOM & RADIO MAST",
-    "MAJOR TELECOM TOWER",
-    "PUBLIC CCTV CAMERA",
-    "PUBLIC TRAFFIC CAMERA",
-    "PETROL STATION",
-    "RAIL STATION",
-    "MOUNTAIN PEAK",
-    "POWER STATION",
-    "NUCLEAR FACILITY",
-    "CHEMICAL FACILITY",
 }
 
-# High-resolution Welsh coastline & Anglesey polygons tracing concave bays
-# (Swansea Bay, Carmarthen Bay, Cardigan Bay, Aberaeron coast, Tremadog Bay,
-# Pwllheli bay, and Caernarfon Bay) so coastal water sits strictly outside land.
+# Approximate Wales mainland & Anglesey land polygons (with ~1.5 km coastal buffer)
+# used to keep land-only points out of the Irish Sea, Caernarfon Bay, and Bristol Channel.
 WALES_LAND_POLYGONS: List[Polygon] = [
-    # 1. Ynys Mon (Anglesey) & Holy Island
+    # Anglesey (Ynys Mon)
     Polygon([
-        (-4.68, 53.30), (-4.58, 53.40), (-4.45, 53.42), (-4.28, 53.41),
-        (-4.12, 53.31), (-4.16, 53.23), (-4.26, 53.18), (-4.39, 53.14),
-        (-4.50, 53.18), (-4.61, 53.22), (-4.68, 53.27), (-4.68, 53.30),
+        (-4.63, 53.26), (-4.55, 53.41), (-4.28, 53.42), (-4.12, 53.31),
+        (-4.17, 53.19), (-4.38, 53.15), (-4.60, 53.20), (-4.63, 53.26),
     ]),
-    # 2. Llŷn Peninsula (narrow west-southwest peninsula; keeps Tremadog Bay & Caernarfon Bay outside)
+    # North-West Wales (Llyn, Eryri, Conwy, Denbighshire, Flintshire)
     Polygon([
-        (-4.76, 52.81), (-4.70, 52.88), (-4.58, 52.94), (-4.42, 53.00),
-        (-4.26, 53.03), (-4.22, 52.97), (-4.35, 52.91), (-4.44, 52.89),
-        (-4.52, 52.83), (-4.62, 52.79), (-4.76, 52.81),
+        (-4.76, 52.78), (-4.58, 52.94), (-4.28, 53.15), (-4.14, 53.21),
+        (-3.82, 53.32), (-3.45, 53.34), (-3.02, 53.33), (-2.95, 53.15),
+        (-2.98, 52.85), (-3.45, 52.80), (-3.95, 52.75), (-4.35, 52.73),
+        (-4.76, 52.78),
     ]),
-    # 3. North Wales Mainland (Caernarfon, Eryri, Conwy, Denbighshire, Flintshire, Wrexham)
+    # Mid & Central Wales (Ceredigion, Powys, Meirionnydd)
     Polygon([
-        (-4.28, 53.14), (-4.14, 53.22), (-3.96, 53.27), (-3.82, 53.32),
-        (-3.55, 53.32), (-3.32, 53.34), (-3.12, 53.33), (-2.98, 53.20),
-        (-2.95, 53.02), (-2.98, 52.84), (-3.45, 52.79), (-3.92, 52.77),
-        (-4.11, 52.80), (-4.11, 52.92), (-4.22, 53.01), (-4.28, 53.14),
+        (-4.32, 52.74), (-3.95, 52.76), (-3.45, 52.80), (-2.98, 52.85),
+        (-3.02, 52.35), (-3.12, 51.95), (-3.75, 51.95), (-4.18, 52.08),
+        (-4.24, 52.42), (-4.32, 52.74),
     ]),
-    # 4. Mid & West Wales (Meirionnydd, Ceredigion, Powys — keeping Cardigan Bay & Aberaeron sea outside)
+    # South-West Wales (Pembrokeshire, Carmarthenshire, Gower)
     Polygon([
-        (-4.11, 52.80), (-3.92, 52.77), (-3.45, 52.79), (-2.98, 52.84),
-        (-3.02, 52.35), (-3.12, 51.95), (-3.85, 51.95), (-4.35, 52.04),
-        (-4.65, 52.10), (-4.44, 52.15), (-4.32, 52.21), (-4.27, 52.245),
-        (-4.15, 52.33), (-4.09, 52.42), (-4.06, 52.54), (-4.10, 52.70),
-        (-4.11, 52.80),
+        (-5.32, 51.88), (-5.05, 52.05), (-4.35, 52.08), (-3.95, 51.95),
+        (-4.35, 51.55), (-4.95, 51.61), (-5.28, 51.72), (-5.32, 51.88),
     ]),
-    # 5. South-West Wales (Pembrokeshire & Carmarthenshire — concave Carmarthen Bay)
+    # South-East Wales (Swansea, Valleys, Cardiff, Newport, Monmouthshire)
     Polygon([
-        (-5.32, 51.88), (-5.05, 52.01), (-4.65, 52.09), (-4.15, 52.04),
-        (-3.88, 51.95), (-3.90, 51.74), (-4.12, 51.76), (-4.34, 51.77),
-        (-4.48, 51.75), (-4.70, 51.67), (-4.96, 51.62), (-5.18, 51.69),
-        (-5.27, 51.78), (-5.32, 51.88),
-    ]),
-    # 6. South & South-East Wales (Gower, Swansea — excluding Swansea Bay — Valleys, Cardiff, Newport, Gwent)
-    Polygon([
-        (-4.30, 51.60), (-4.15, 51.64), (-3.98, 51.62), (-3.94, 51.61),
-        (-3.88, 51.95), (-3.12, 51.95), (-2.68, 51.85), (-2.70, 51.58),
-        (-2.98, 51.53), (-3.16, 51.40), (-3.45, 51.39), (-3.72, 51.47),
-        (-3.84, 51.58), (-3.94, 51.61), (-4.02, 51.57), (-4.26, 51.56),
-        (-4.30, 51.60),
+        (-4.28, 51.65), (-3.95, 51.95), (-3.12, 51.95), (-2.68, 51.85),
+        (-2.72, 51.55), (-3.18, 51.39), (-3.75, 51.45), (-4.28, 51.65),
     ]),
 ]
 
 WALES_LAND_UNION = unary_union(WALES_LAND_POLYGONS)
-
-# Explicit sea exclusions covering Caernarfon Bay, Tremadog/Pwllheli Bay,
-# Cardigan Bay off Aberaeron, Swansea Bay, and the Bristol Channel.
-OFFSHORE_WATER_EXCLUSIONS: List[Polygon] = [
-    box(-5.50, 52.98, -4.35, 53.17),   # Caernarfon Bay & Western Irish Sea
-    box(-4.62, 52.80, -4.40, 52.878),  # Pwllheli / Llanbedrog coastal bay
-    box(-4.52, 52.83, -4.22, 52.97),   # Tremadog Bay
-    box(-5.50, 52.23, -4.285, 52.80),  # Cardigan Bay off Aberaeron & Aberystwyth
-    box(-5.50, 52.16, -4.45, 52.24),   # Outer Cardigan Bay off New Quay
-    box(-3.935, 51.56, -3.84, 51.615), # Swansea Bay
-    box(-4.65, 51.30, -3.96, 51.55),   # Outer Carmarthen Bay / Bristol Channel West
-    box(-3.82, 51.30, -2.95, 51.38),   # Central Bristol Channel
-]
-
-OFFSHORE_WATER_UNION = unary_union(OFFSHORE_WATER_EXCLUSIONS)
 
 # Legitimate offshore installations & major sea/navigation buoys in Welsh & adjacent seas
 VERIFIED_OFFSHORE_SEA_NODES: List[Dict[str, Any]] = [
     {
         "id": "SEA_INST_DOUGLAS_CCS",
         "name": "Liverpool Bay — Douglas Offshore Installation (HyNet)",
-        "coords": [-3.5450, 53.4920],
+        "coords": [-3.5450, 53.5120],
         "category": "grid_down",
         "plainBadge": "POWER GRID NODE",
         "plainSummary": "Offshore platform installation in Liverpool Bay; civil protection & maritime safety buffer.",
@@ -170,7 +127,7 @@ VERIFIED_OFFSHORE_SEA_NODES: List[Dict[str, Any]] = [
     {
         "id": "SEA_INST_HAMILTON_LENNOX",
         "name": "Liverpool Bay — Hamilton & Lennox Offshore Platforms",
-        "coords": [-3.4680, 53.4780],
+        "coords": [-3.4680, 53.5480],
         "category": "grid_down",
         "plainBadge": "POWER GRID NODE",
         "plainSummary": "Offshore energy & storage platforms in Liverpool Bay; maritime clearance & safety awareness.",
@@ -196,7 +153,7 @@ VERIFIED_OFFSHORE_SEA_NODES: List[Dict[str, Any]] = [
     {
         "id": "SEA_WIND_RHYL_FLATS",
         "name": "Rhyl Flats Offshore Wind Array (Conwy / Denbigh Coast)",
-        "coords": [-3.6520, 53.3880],
+        "coords": [-3.6520, 53.3680],
         "category": "grid_down",
         "plainBadge": "POWER GRID NODE",
         "plainSummary": "Coastal offshore wind array north of Llandudno/Colwyn Bay; marine & weather reference.",
@@ -244,19 +201,6 @@ VERIFIED_OFFSHORE_SEA_NODES: List[Dict[str, Any]] = [
         "threatWeight": 0.0,
         "primaryMetric": "Cardigan Bay Offshore | Sea State & Swell",
         "operationalAction": "Check marine forecast and range/coastal notices before offshore movement.",
-    },
-    {
-        "id": "SEA_BUOY_ST_GOWAN_LIGHT",
-        "name": "St Gowan Shoals Lighted Buoy (South Pembrokeshire)",
-        "coords": [-4.9520, 51.5350],
-        "category": "hazards",
-        "plainBadge": "SEA HAZARD",
-        "plainSummary": "Offshore lighted navigation buoy marking shoals and overfalls south of St Govan's Head.",
-        "categoryLabel": "SEA NAVIGATION & TIDAL HAZARD | PEMBROKESHIRE",
-        "accentColor": "#FF3B30",
-        "threatWeight": 6.2,
-        "primaryMetric": "Offshore Shoals & Overfalls Buoy",
-        "operationalAction": "Check tide tables, swell, and range notices before transiting offshore waters.",
     },
     {
         "id": "SEA_BUOY_ENGLISH_WELSH_GROUNDS",
@@ -393,56 +337,121 @@ VERIFIED_NRW_GAUGES: List[Dict[str, Any]] = [
 
 VERIFIED_RURAL_AND_INFRA_NODES: List[Dict[str, Any]] = [
     {
-        "id": "BASELINE_LLYN_PWLLHELI_HARBOUR",
-        "name": "Pwllheli Harbour, Marina & RNLI Lifeboat Hub",
-        "coords": [-4.4045, 52.8865],
+        "id": "BASELINE_LLYN_ABERDARON_HEAD",
+        "name": "Aberdaron & Porth Meudwy Coastal Watch Hub",
+        "coords": [-4.7775, 52.8045],
         "category": "baseline",
         "plainBadge": "MARITIME / COASTAL HUB",
-        "plainSummary": "Primary Llyn Peninsula harbour, coastal shelter, and RNLI lifeboat station.",
-        "categoryLabel": "MARITIME & COASTAL INFRASTRUCTURE | PWLLHELI",
+        "plainSummary": "Western Llŷn peninsula harbour and Bardsey Sound coastal reference point.",
+        "categoryLabel": "MARITIME & COASTAL INFRASTRUCTURE | WESTERN LLYN",
         "accentColor": "#00E5FF",
         "threatWeight": 0.0,
-        "primaryMetric": "Llyn Peninsula Maritime & SAR Hub",
-        "operationalAction": "Check tide times and Cardigan Bay swell before coastal transit; dial 999 for Coastguard.",
+        "primaryMetric": "Bardsey Sound Tidal & Swell Reference",
+        "operationalAction": "Check strong tidal streams in Bardsey Sound and swell before coastal movement.",
     },
     {
-        "id": "MEDICAL_LLYN_YSBYTY_BRYN_BERYL",
-        "name": "Ysbyty Bryn Beryl Community Hospital (Pwllheli)",
-        "coords": [-4.4215, 52.8935],
-        "category": "medical",
-        "plainBadge": "MEDICAL CLINIC",
-        "plainSummary": "Llyn Peninsula community hospital and healthcare hub in Pwllheli.",
-        "categoryLabel": "NHS WALES COMMUNITY HOSPITAL | PWLLHELI",
-        "accentColor": "#10B981",
-        "threatWeight": 0.0,
-        "primaryMetric": "Llyn Peninsula Healthcare Hub | A497",
-        "operationalAction": "Verify local service hours or call NHS 111 / 999 for urgent care.",
+        "id": "HAZARDS_LLYN_BARDSEY_SOUND_STREAM",
+        "name": "Bardsey Sound Strong Tidal Race & Overfalls",
+        "coords": [-4.7820, 52.7780],
+        "category": "hazards",
+        "plainBadge": "FAST TIDE HAZARD",
+        "plainSummary": "Strong tidal streams and rough overfalls between western Llŷn and Ynys Enlli.",
+        "categoryLabel": "TIDAL & COASTAL TERRAIN HAZARD | LLYN",
+        "accentColor": "#FF3B30",
+        "threatWeight": 7.8,
+        "primaryMetric": "Strong Tidal Race | Wind-Over-Tide Hazard",
+        "operationalAction": "Verify slack water and weather conditions; avoid in strong winds or rough seas.",
     },
     {
-        "id": "BASELINE_CEREDIGION_ABERAERON_HARBOUR",
-        "name": "Aberaeron Harbour & Coastal Watch Hub",
-        "coords": [-4.2615, 52.2435],
+        "id": "BASELINE_LLYN_ABERSOCH_HARBOUR",
+        "name": "Abersoch Harbour & Porth Ceiriad Approach",
+        "coords": [-4.4965, 52.8255],
         "category": "baseline",
         "plainBadge": "MARITIME / COASTAL HUB",
-        "plainSummary": "Central Cardigan Bay coastal harbour and River Aeron estuary reference point.",
-        "categoryLabel": "MARITIME & COASTAL INFRASTRUCTURE | ABERAERON",
+        "plainSummary": "Southern Llŷn coastal harbour and anchorage reference in Cardigan Bay.",
+        "categoryLabel": "MARITIME & COASTAL INFRASTRUCTURE | ABERSOCH",
         "accentColor": "#00E5FF",
         "threatWeight": 0.0,
-        "primaryMetric": "Cardigan Bay Coastal Hub | A487 Corridor",
-        "operationalAction": "Monitor tide stage, coastal swell, and River Aeron runoff during storms.",
+        "primaryMetric": "Southern Llŷn Coastal Anchor & Harbour",
+        "operationalAction": "Monitor onshore swell and tide state along southern Llŷn beaches and headlands.",
     },
     {
-        "id": "HAZARDS_CEREDIGION_AERON_GAUGE",
-        "name": "River Aeron & Coastal Flood Watch (Aberaeron)",
-        "coords": [-4.2565, 52.2415],
+        "id": "BASELINE_LLYN_NEFYN_COAST",
+        "name": "Nefyn & Porthdinllaen North Llŷn Coastal Point",
+        "coords": [-4.5165, 52.9365],
+        "category": "baseline",
+        "plainBadge": "MARITIME / COASTAL HUB",
+        "plainSummary": "North Llŷn coastal headland and lifeboat/harbour reference point.",
+        "categoryLabel": "MARITIME & COASTAL INFRASTRUCTURE | NEFYN",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "North Llŷn Coast | Caernarfon Bay Approach",
+        "operationalAction": "Check coastal wind and tide conditions before small-craft or headland transit.",
+    },
+    {
+        "id": "RESUPPLY_BALA_LLYN_TEGID_SHORE",
+        "name": "Llyn Tegid (Bala Lake) Hydrological & Shore Reference",
+        "coords": [-3.6180, 52.8980],
+        "category": "resupply",
+        "plainBadge": "WATER RESERVOIR / TOWER",
+        "plainSummary": "Largest natural lake in Wales; upper Dee flood-regulation & rural water reference. Filter or boil 60s.",
+        "categoryLabel": "HYDROLOGY & WATER STORAGE | BALA",
+        "accentColor": "#00E5FF",
+        "threatWeight": 0.0,
+        "primaryMetric": "Upper Dee Regulation Basin | Boil 60s",
+        "operationalAction": "Filter with 0.1-micron filter or boil 60s before drinking; watch shoreline/Dee levels.",
+    },
+    {
+        "id": "HAZARDS_BALA_DEE_GAUGE",
+        "name": "River Dee Flood Gauge (Bala / Llyn Tegid Outflow)",
+        "coords": [-3.5915, 52.9095],
         "category": "hazards",
         "plainBadge": "RIVER FLOOD GAUGE",
-        "plainSummary": "Tracks River Aeron discharge and high-tide surge risk at Aberaeron harbour.",
-        "categoryLabel": "NRW RIVER & COASTAL TELEMETRY | ABERAERON",
+        "plainSummary": "Monitors upper River Dee discharge and valley floodplain risk around Bala and Corwen.",
+        "categoryLabel": "NRW RIVER TELEMETRY | UPPER DEE",
         "accentColor": "#FF3B30",
-        "threatWeight": 5.0,
-        "primaryMetric": "Aeron Catchment & Harbour Surge Monitor",
-        "operationalAction": "Avoid low harbourside roads during spring tides combined with heavy upland rain.",
+        "threatWeight": 5.2,
+        "primaryMetric": "Upper Dee Basin | Flood & Valley Lane Watch",
+        "operationalAction": "Avoid low-lying valley lanes along A494/A5 when river levels rise in heavy rain.",
+    },
+    {
+        "id": "BASELINE_DINORWIG_QUARRY_TRAILHEAD",
+        "name": "Dinorwig / Llyn Peris Quarry Footpath & Trailhead",
+        "coords": [-4.1180, 53.1165],
+        "category": "baseline",
+        "plainBadge": "EMERGENCY WEATHER SHELTER",
+        "plainSummary": "Public footpath and former slate-quarry terrace access near Llyn Peris. Steep drops and loose slate.",
+        "categoryLabel": "UPLAND FOOTPATH & QUARRY TERRAIN | DINORWIG",
+        "accentColor": "#94A3B8",
+        "threatWeight": 0.0,
+        "primaryMetric": "Public Footpath | Steep Slate Benches & Drops",
+        "operationalAction": "Stay on marked public rights of way; avoid unfenced quarry edges and loose slate slopes.",
+    },
+    {
+        "id": "HAZARDS_DINORWIG_SLATE_CLIFF_DROP",
+        "name": "Dinorwig Slate Terraces & Steep Quarry Drop Zone",
+        "coords": [-4.1065, 53.1185],
+        "category": "hazards",
+        "plainBadge": "EXPOSED MOUNTAIN PASS",
+        "plainSummary": "Steep vertical/near-vertical former slate quarry benches, cliff drops, and wet-rock slip hazard.",
+        "categoryLabel": "STEEP QUARRY DROP & TERRAIN HAZARD | DINORWIG",
+        "accentColor": "#FF3B30",
+        "threatWeight": 7.5,
+        "primaryMetric": "Steep Quarry Cliff Drops | Loose Slate & Wet Rock",
+        "operationalAction": "Do not approach quarry cliff edges or unstable spoil slopes; observe civil protection cordons.",
+    },
+    {
+        "id": "HAZARDS_DINORWIG_LLYN_PERIS_TAILRACE",
+        "name": "Llyn Peris Hydro Tailrace & Shoreline Hazard",
+        "coords": [-4.1225, 53.1220],
+        "category": "hazards",
+        "plainBadge": "FLOOD CORRIDOR",
+        "plainSummary": "Civil protection water-level and surge awareness point along Llyn Peris / Dinorwig corridor.",
+        "categoryLabel": "CIVIL PROTECTION & HYDROLOGY BUFFER | DINORWIG",
+        "accentColor": "#FF3B30",
+        "threatWeight": 6.5,
+        "primaryMetric": "Hydro Corridor | Rapid Level & Surge Awareness",
+        "operationalAction": "Follow statutory site/safety notices and keep clear of restricted hydro/quarry zones.",
     },
     {
         "id": "BASELINE_RURAL_ABERGWESYN_PASS",
@@ -839,184 +848,19 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
         "action": "Verify pass conditions and carry offline maps before crossing.",
     },
     {
-        "id": "SIG_DEAD_LLANBERIS_PASS",
-        "name": "Llanberis Pass (Nant Peris - Pen-y-Pass) — Cellular Blackout",
+        "id": "CRAG_DINORWIG_QUARRY_DROPS",
+        "name": "Dinorwig Slate Benches & Footpath Cliff Exposure",
         "geom_type": "line",
-        "coords": [[-4.0880, 53.1050], [-4.0540, 53.0920], [-4.0205, 53.0801], [-3.9920, 53.0780]],
-        "buffer_m": 1100.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Deep glaciated U-shaped pass with steep rock walls blocking 4MNO cellular line-of-sight.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Offline Maps + 2m VHF",
-        "action": "Cache offline vector tiles before entering pass; use GB3AR (145.725 MHz) if needed.",
-    },
-    {
-        "id": "SIG_DEAD_ABERGLASLYN_NANTHWYNANT",
-        "name": "Nantgwynant & Aberglaslyn Gorge — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-4.1045, 53.0050], [-4.0720, 53.0280], [-4.0350, 53.0520], [-4.0080, 53.0720]],
-        "buffer_m": 1200.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Steep south-eastern Eryri valley corridor with severe terrain signal shadow.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Valley Dead Zone",
-        "action": "Rely on offline navigation and monitor Glaslyn river gauge levels during rain.",
-    },
-    {
-        "id": "SIG_DEAD_RHINOGYDD_COED_Y_BRENIN",
-        "name": "Rhinogydd & Ganllwyd / Coed y Brenin — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-3.9650, 52.8750], [-3.9250, 52.8350], [-3.8950, 52.7950], [-3.8820, 52.7550]],
-        "buffer_m": 1850.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Rugged Cambrian dome and forested gorges with persistent multi-network cellular loss.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Meirionnydd Interior",
-        "action": "Pre-download offline map sectors and carry compass/paper backup.",
-    },
-    {
-        "id": "SIG_DEAD_BWLCH_Y_GROES_ARAN",
-        "name": "Bwlch y Groes & Aran Fawddwy — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-3.7250, 52.7650], [-3.6790, 52.7855], [-3.6420, 52.8150], [-3.6150, 52.8450]],
-        "buffer_m": 1750.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "High-elevation remote pass (~545m) and deep valley approaches with zero reliable signal.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | High Pass Shadow",
-        "action": "Verify weather and pass conditions prior to departure; offline mode essential.",
-    },
-    {
-        "id": "SIG_DEAD_BERWYN_MILLTIR_CERRIG",
-        "name": "Berwyn Mountains & Milltir Cerrig — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-3.5350, 52.8850], [-3.4750, 52.8620], [-3.4180, 52.8450], [-3.3550, 52.8320]],
-        "buffer_m": 1950.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Broad upland moorland and B4391 pass shielded from surrounding valley masts.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Berwyn Uplands",
-        "action": "Keep offline maps active and carry emergency cold-weather shelter gear.",
-    },
-    {
-        "id": "SIG_DEAD_DYSYNNI_CADAIR_SOUTH",
-        "name": "Dysynni Valley & Tal-y-llyn Pass — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-3.9850, 52.6520], [-3.9250, 52.6680], [-3.8680, 52.6820], [-3.8250, 52.7050]],
-        "buffer_m": 1350.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Steep-sided glacial valley beneath Cadair Idris blocking cellular propagation.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | A487/B4405 Corridor",
-        "action": "Download offline tiles and verify alternate coastal/inland routes.",
-    },
-    {
-        "id": "SIG_DEAD_PUMLUMON_SEVERN_HEAD",
-        "name": "Pumlumon Massif & Hafren Forest — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-3.7850, 52.4850], [-3.7240, 52.4690], [-3.6650, 52.4580], [-3.6120, 52.4520]],
-        "buffer_m": 2100.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Remote Cambrian watershed with extensive terrain shadow across all four UK MNOs.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Cambrian Watershed",
-        "action": "Use cached offline map data and GB3MW repeater (145.600 MHz) on high ground.",
-    },
-    {
-        "id": "SIG_DEAD_DOETHIE_LLECHWEDD",
-        "name": "Doethie & Upper Tywi Gorge (Llyn Brianne) — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-3.7950, 52.1450], [-3.7650, 52.1120], [-3.7450, 52.0780], [-3.7320, 52.0450]],
-        "buffer_m": 1800.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Deeply incised woodland gorge north of Llyn Brianne with complete cellular isolation.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Upper Tywi Gorge",
-        "action": "Ensure vehicle/pack self-sufficiency and cached offline maps before entering.",
-    },
-    {
-        "id": "SIG_DEAD_PRESELI_GWAUN",
-        "name": "Gwaun Valley & Preseli North Slopes — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-4.9450, 51.9820], [-4.8750, 51.9680], [-4.8050, 51.9550], [-4.7450, 51.9420]],
-        "buffer_m": 1350.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Deep wooded glacial meltwater channel in Pembrokeshire with persistent signal drop.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Pembrokeshire",
-        "action": "Use cached offline maps; GB3WW repeater (145.625 MHz) covers adjacent Preseli crest.",
-    },
-    {
-        "id": "SIG_DEAD_BANNAU_TAF_FECHAN_NEUADD",
-        "name": "Taf Fechan, Neuadd & Talybont Valleys — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-3.4450, 51.8550], [-3.3950, 51.8620], [-3.3450, 51.8720], [-3.2980, 51.8850]],
-        "buffer_m": 1450.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Steep central Bannau Brycheiniog reservoir valleys shielded from southern transmitter masts.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Central Beacons",
-        "action": "Cache offline maps and carry navigation gear before entering valley heads.",
-    },
-    {
-        "id": "SIG_DEAD_BLACK_MOUNTAINS_LLANTHONY",
-        "name": "Vale of Ewyas (Llanthony - Gospel Pass) — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-3.0450, 51.9050], [-3.0850, 51.9320], [-3.1280, 51.9610]],
-        "buffer_m": 1400.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Long narrow Black Mountains valley corridor with prolonged multi-network signal loss.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Black Mountains",
-        "action": "Download offline map layers prior to transit; expect zero signal along valley floor.",
-    },
-    {
-        "id": "SIG_DEAD_WESTERN_LLYN_ABERDARON",
-        "name": "Western Llŷn & Aberdaron Headland — Cellular Blackout",
-        "geom_type": "line",
-        "coords": [[-4.7550, 52.8020], [-4.6850, 52.8150], [-4.6150, 52.8320]],
-        "buffer_m": 1300.0,
-        "category": "grid_down",
-        "categoryLabel": "CELLULAR DEAD ZONE",
-        "plainBadge": "NO MOBILE SIGNAL",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "plainSummary": "Exposed western Llŷn coastal valleys and coves with weak or absent terrestrial mast coverage.",
-        "metric": "Ofcom/DEM Shadow | W_signal +2.5 | Western Llŷn",
-        "action": "Cache offline vector tiles and tidal tables before coastal or headland movement.",
+        "coords": [[-4.1210, 53.1160], [-4.1110, 53.1175], [-4.1015, 53.1195]],
+        "buffer_m": 280.0,
+        "category": "hazards",
+        "categoryLabel": "MOUNTAIN CRAG & RESCUE CLUSTER",
+        "plainBadge": "STEEP CLIFF & RIDGE HAZARD",
+        "accentColor": "#FF3B30",
+        "threatWeight": 7.8,
+        "plainSummary": "Steep slate quarry drops, exposed footpath edges, and civil protection buffer around Dinorwig.",
+        "metric": "Steep Slate Drops & Footpath Exposure | 280m Buffer",
+        "action": "Stay on designated paths, keep clear of cliff edges/quarry drops, and obey statutory cordons.",
     },
     {
         "id": "CRAG_CRIB_GOCH",
@@ -1050,20 +894,18 @@ THREAT_CLOUD_ZONES: List[Dict[str, Any]] = [
     },
 ]
 
-# Land-verified Welsh clusters including Llyn Peninsula (Pwllheli) and Ceredigion Coast (Aberaeron)
+# Strictly inland/land-centered clusters so generated rural nodes sit on Welsh land, not in the sea.
 RURAL_WELSH_CLUSTERS = [
-    ("RURAL_POWYS_NORTH", "Upper Severn & Montgomeryshire Rural", -3.45, 52.52, 0.20, 0.14),
-    ("RURAL_POWYS_MID", "Radnor & Wye Upland Rural", -3.30, 52.26, 0.20, 0.14),
-    ("RURAL_POWYS_SOUTH", "Epynt & Upper Usk Rural", -3.52, 52.04, 0.18, 0.12),
+    ("RURAL_POWYS_NORTH", "Upper Severn & Montgomeryshire Rural", -3.45, 52.52, 0.22, 0.14),
+    ("RURAL_POWYS_MID", "Radnor & Wye Upland Rural", -3.30, 52.26, 0.22, 0.14),
+    ("RURAL_POWYS_SOUTH", "Epynt & Upper Usk Rural", -3.52, 52.04, 0.20, 0.12),
     ("RURAL_CEREDIGION_INLAND", "Cambrian Foothills & Teifi Valley", -3.92, 52.24, 0.16, 0.14),
-    ("CEREDIGION_ABERAERON", "Aberaeron & Aeron Valley Coast", -4.22, 52.21, 0.12, 0.09),
-    ("LLYN_PWLLHELI", "Pwllheli & Llyn Peninsula", -4.48, 52.87, 0.16, 0.08),
-    ("RURAL_MEIRIONNYDD", "Aran, Rhinogydd & Mawddach Rural", -3.76, 52.78, 0.14, 0.12),
-    ("RURAL_CARMARTHEN_INLAND", "Tywi & Cothi Rural Uplands", -3.98, 51.96, 0.18, 0.12),
+    ("RURAL_MEIRIONNYDD", "Aran, Rhinogydd & Mawddach Rural", -3.82, 52.78, 0.16, 0.12),
+    ("RURAL_CARMARTHEN_INLAND", "Tywi & Cothi Rural Uplands", -4.00, 51.96, 0.20, 0.12),
     ("RURAL_CLWYD_BERWYN", "Clwydian & Berwyn Rural Uplands", -3.35, 53.04, 0.18, 0.12),
-    ("NW_ERYRI_INLAND", "Eryri & Betws Inland", -3.90, 53.08, 0.12, 0.10),
-    ("SW_SOUTH_VALLEYS", "South Wales Valleys Inland", -3.55, 51.72, 0.18, 0.08),
-    ("SW_USK_MONMOUTH", "Usk & Monmouthshire Inland", -2.98, 51.74, 0.14, 0.10),
+    ("NW_ERYRI_INLAND", "Eryri & Betws Inland", -3.96, 53.08, 0.14, 0.10),
+    ("SW_SOUTH_VALLEYS", "South Wales Valleys Inland", -3.55, 51.68, 0.20, 0.10),
+    ("SW_USK_MONMOUTH", "Usk & Monmouthshire Inland", -2.98, 51.72, 0.16, 0.10),
 ]
 
 RURAL_TEMPLATES = [
@@ -1077,10 +919,7 @@ RURAL_TEMPLATES = [
 
 
 def is_on_wales_land(lon: float, lat: float) -> bool:
-    pt = Point(lon, lat)
-    if OFFSHORE_WATER_UNION.contains(pt):
-        return False
-    return WALES_LAND_UNION.contains(pt)
+    return WALES_LAND_UNION.contains(Point(lon, lat))
 
 
 def is_valid_point_placement(feat: Dict[str, Any]) -> bool:
@@ -1093,16 +932,6 @@ def is_valid_point_placement(feat: Dict[str, Any]) -> bool:
     lon, lat = float(coords[0]), float(coords[1])
     if not (WALES_BBOX[0] <= lon <= WALES_BBOX[2] and WALES_BBOX[1] <= lat <= WALES_BBOX[3]):
         return False
-
-    fid = str(feat.get("properties", {}).get("id", "")).upper()
-    name_str = str(feat.get("properties", {}).get("name", ""))
-    # Purge synthetic scatter points (`RURAL_*` or `#17` style generated placeholders)
-    # so only real-world OSM and verified reference features remain.
-    if fid.startswith("RURAL_") or "NW_LLYN_ANGLESEY" in fid or "NW_ERYRI_NORTH" in fid:
-        return False
-    if " — " in name_str and "#" in name_str:
-        return False
-
     badge = str(feat.get("properties", {}).get("plainBadge", "")).upper()
     if badge in LAND_ONLY_BADGES:
         return is_on_wales_land(lon, lat)
@@ -1352,8 +1181,6 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
         }
 
     if tags.get("man_made") == "mast":
-        if not is_on_wales_land(lon, lat):
-            return None
         return {
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
@@ -1445,7 +1272,7 @@ def build_point_feature(raw_id: str, lon: float, lat: float, tags: Dict[str, Any
 
 
 def harvest_live_overpass() -> List[Dict[str, Any]]:
-    headers = {"User-Agent": "DatumZero-ETL/3.9 (https://github.com/LeonOsiris/datum-zero-data)"}
+    headers = {"User-Agent": "DatumZero-ETL/3.7 (https://github.com/LeonOsiris/datum-zero-data)"}
     features: List[Dict[str, Any]] = []
     seen = set()
 
@@ -1521,7 +1348,7 @@ class WalesPbfHandler(osmium.SimpleHandler):
 
 
 def download_pbf_with_resume(dest_path: Path, max_attempts: int = 5) -> bool:
-    base_headers = {"User-Agent": "DatumZero-ETL/3.9 (https://github.com/LeonOsiris/datum-zero-data)"}
+    base_headers = {"User-Agent": "DatumZero-ETL/3.7 (https://github.com/LeonOsiris/datum-zero-data)"}
     total_size: Optional[int] = None
 
     for attempt in range(1, max_attempts + 1):
@@ -1604,14 +1431,14 @@ def harvest_live_pbf() -> List[Dict[str, Any]]:
 
 def build_rural_and_regional_points() -> List[Dict[str, Any]]:
     """Deterministic on-land rural & regional Wales point nodes."""
-    rng = random.Random(20261209)
+    rng = random.Random(20261208)
     features: List[Dict[str, Any]] = []
     idx = 1
 
     for hub_code, hub_label, clon, clat, dlon, dlat in RURAL_WELSH_CLUSTERS:
         placed = 0
         attempts = 0
-        while placed < 28 and attempts < 300:
+        while placed < 28 and attempts < 250:
             attempts += 1
             cat, badge, summary, cat_label, color, weight, metric, action = RURAL_TEMPLATES[placed % len(RURAL_TEMPLATES)]
             angle = rng.uniform(0, 2 * math.pi)
@@ -1720,34 +1547,8 @@ def build_baseline_features() -> List[Dict[str, Any]]:
                 "categoryLabel": zone["categoryLabel"],
                 "accentColor": zone["accentColor"],
                 "threatWeight": float(zone["threatWeight"]),
-                "primaryMetric": zone.get("metric", zone.get("primaryMetric", "")),
-                "operationalAction": zone.get("action", zone.get("operationalAction", "")),
-            },
-        ))
-
-    for zone in VERIFIED_WALES_CHOKE_DEFILES:
-        geom = (
-            Point(zone["coords"])
-            if zone.get("geom_type") == "point"
-            else LineString(zone["coords"])
-        )
-        buf = float(zone["buffer_m"])
-        features.extend(make_three_ring_cloud_polygons(
-            geom,
-            core_buffer_m=buf,
-            mid_extra_m=buf * 0.28,
-            halo_extra_m=buf * 0.60,
-            base_props={
-                "id": zone["id"],
-                "name": zone["name"],
-                "category": zone["category"],
-                "plainBadge": zone["plainBadge"],
-                "plainSummary": zone["plainSummary"],
-                "categoryLabel": zone["categoryLabel"],
-                "accentColor": zone["accentColor"],
-                "threatWeight": float(zone["threatWeight"]),
-                "primaryMetric": zone.get("metric", zone.get("primaryMetric", "")),
-                "operationalAction": zone.get("action", zone.get("operationalAction", "")),
+                "primaryMetric": zone["metric"],
+                "operationalAction": zone["action"],
             },
         ))
 
@@ -1783,322 +1584,14 @@ def existing_point_features(path: Path) -> List[Dict[str, Any]]:
         if not isinstance(feats, list):
             return []
         valid_pts: List[Dict[str, Any]] = []
-        purged = 0
         for f in feats:
             if isinstance(f, dict) and f.get("geometry", {}).get("type") == "Point":
                 if is_valid_point_placement(f):
                     valid_pts.append(f)
-                else:
-                    purged += 1
-        if purged > 0:
-            logging.info("Purged %d legacy offshore/invalid point features from existing dataset.", purged)
         return valid_pts
     except Exception:
         return []
 
-
-
-NRW_FLOOD_WARNINGS_URL = "https://environment.data.gov.uk/flood-monitoring/id/floods?area=Wales"
-NRW_STATIONS_URL = "https://environment.data.gov.uk/flood-monitoring/id/stations?county=Gwynedd&county=Anglesey&county=Conwy&county=Denbighshire&county=Flintshire&county=Ceredigion&county=Powys&county=Carmarthenshire&county=Pembrokeshire&county=Swansea&county=Neath%20Port%20Talbot&county=Rhondda%20Cynon%20Taf&county=Merthyr%20Tydfil&county=Caerphilly&county=Blaenau%20Gwent&county=Torfaen&county=Monmouthshire&county=Newport&county=Cardiff&county=Vale%20of%20Glamorgan"
-
-def harvest_live_nrw_floods_and_stations() -> List[Dict[str, Any]]:
-    """Deterministic zero-token fetcher for NRW flood warnings & river monitoring stations."""
-    headers = {"User-Agent": "DatumZero-ETL/4.0 (https://github.com/LeonOsiris/datum-zero-data)"}
-    features: List[Dict[str, Any]] = []
-
-    try:
-        resp = requests.get(NRW_STATIONS_URL, headers=headers, timeout=(5, 15))
-        if resp.ok:
-            payload = resp.json()
-            items = payload.get("items", []) if isinstance(payload, dict) else []
-            for idx, st in enumerate(items[:120]):
-                lat = st.get("lat")
-                lon = st.get("long")
-                if lat is None or lon is None:
-                    continue
-                lon_f, lat_f = float(lon), float(lat)
-                if not (WALES_BBOX[0] <= lon_f <= WALES_BBOX[2] and WALES_BBOX[1] <= lat_f <= WALES_BBOX[3]):
-                    continue
-                if not is_on_wales_land(lon_f, lat_f):
-                    continue
-                station_id = str(st.get("notation") or st.get("@id", f"st_{idx}")).split("/")[-1]
-                label = str(st.get("label") or st.get("riverName") or "NRW River Monitoring Station")
-                river = str(st.get("riverName") or "Welsh Watercourse")
-                stage_info = ""
-                measures = st.get("measures")
-                if isinstance(measures, dict):
-                    stage_info = str(measures.get("unitName") or "m")
-                elif isinstance(measures, list) and measures:
-                    stage_info = str(measures[0].get("unitName") or "m")
-
-                features.append({
-                    "type": "Feature",
-                    "geometry": {"type": "Point", "coordinates": [round(lon_f, 6), round(lat_f, 6)]},
-                    "properties": {
-                        "id": f"NRW_LIVE_ST_{station_id}",
-                        "name": f"{label} ({river})",
-                        "category": "hazards",
-                        "plainBadge": "RIVER FLOOD GAUGE",
-                        "plainSummary": f"NRW 15-minute river telemetry station on {river}. High levels flood low valley crossings.",
-                        "categoryLabel": "NRW 15-MIN RIVER TELEMETRY",
-                        "accentColor": "#FF3B30",
-                        "threatWeight": 5.5,
-                        "primaryMetric": f"NRW Station | River: {river} ({stage_info or 'm'})",
-                        "operationalAction": "Check NRW river levels before using low valley roads, bridges, or fords.",
-                    },
-                })
-            logging.info("NRW live stations harvested %d Welsh gauges.", len(features))
-    except Exception as exc:
-        logging.warning("NRW stations feed skipped (%s)", exc)
-
-    try:
-        w_resp = requests.get(NRW_FLOOD_WARNINGS_URL, headers=headers, timeout=(5, 15))
-        if w_resp.ok:
-            w_payload = w_resp.json()
-            w_items = w_payload.get("items", []) if isinstance(w_payload, dict) else []
-            warn_count = 0
-            for idx, item in enumerate(w_items[:60]):
-                sev = str(item.get("severity") or "Flood Alert")
-                desc = str(item.get("description") or item.get("eaAreaName") or "Welsh Flood Zone")
-                area_name = str(item.get("eaAreaName") or "Wales")
-                if "Wales" not in area_name and "wales" not in desc.lower():
-                    continue
-                is_severe = "Severe" in sev or "3" in str(item.get("severityLevel", ""))
-                features.append({
-                    "type": "Feature",
-                    "geometry": {
-                        "type": "Point",
-                        "coordinates": [-3.5415, 52.4488],
-                    },
-                    "properties": {
-                        "id": f"NRW_ALERT_{idx}_{abs(hash(desc)) % 100000}",
-                        "name": f"NRW {sev}: {desc}",
-                        "category": "hazards",
-                        "plainBadge": "FLOOD ZONE 3" if is_severe else "FLOOD CORRIDOR",
-                        "plainSummary": f"Official Natural Resources Wales status ({sev}) for {desc}.",
-                        "categoryLabel": "NRW FLOOD BULLETIN | 72H CACHE",
-                        "accentColor": "#FF3B30",
-                        "threatWeight": 10.0 if is_severe else 6.5,
-                        "primaryMetric": f"Status: {sev} | Area: {area_name}",
-                        "operationalAction": "Avoid flooded valley roads and check higher diversion routes.",
-                    },
-                })
-                warn_count += 1
-            logging.info("NRW live flood bulletins harvested %d Welsh notices.", warn_count)
-    except Exception as exc:
-        logging.warning("NRW flood bulletins feed skipped (%s)", exc)
-
-    return features
-
-
-STATS19_INPUT_CANDIDATES: List[Path] = [
-    Path("data/raw/collisions.csv"),
-    Path("data/stats19/collisions.csv"),
-    Path("collisions.csv"),
-]
-
-VERIFIED_WALES_CHOKE_DEFILES: List[Dict[str, Any]] = [
-    {
-        "id": "DEFILE_MENAI_BRITANNIA_CORRIDOR",
-        "name": "Menai Strait & Britannia Crossing Defile",
-        "geom_type": "line",
-        "coords": [[-4.2380, 53.1860], [-4.1910, 53.1855], [-4.1460, 53.1920]],
-        "buffer_m": 450.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "SINGLE-ACCESS CHOKE POINT",
-        "plainSummary": "High-consequence crossing corridor between Ynys Mon and mainland Wales with limited alternatives.",
-        "accentColor": "#FFB800",
-        "threatWeight": 5.0,
-        "primaryMetric": "W_choke +5.0 | High-Wind & Incident Crossing",
-        "operationalAction": "Check crosswind restrictions and crossing status before Anglesey-mainland transit.",
-    },
-    {
-        "id": "DEFILE_CONWY_TUNNEL_BRIDGE",
-        "name": "Conwy Estuary & Valley Bridge Defile",
-        "geom_type": "line",
-        "coords": [[-3.8480, 53.2780], [-3.8311, 53.2806], [-3.8120, 53.2795]],
-        "buffer_m": 420.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "SINGLE-ACCESS CHOKE POINT",
-        "plainSummary": "Estuary corridor and valley crossing pinch point along North Wales arterial routes.",
-        "accentColor": "#FFB800",
-        "threatWeight": 5.0,
-        "primaryMetric": "W_choke +5.0 | Coastal & Estuary Pinch",
-        "operationalAction": "Monitor incident closures and use inland diversion routes when restricted.",
-    },
-    {
-        "id": "DEFILE_CARDIGAN_TEIFI_BRIDGE",
-        "name": "Cardigan / Teifi Estuary Crossing Defile",
-        "geom_type": "line",
-        "coords": [[-4.6750, 52.0840], [-4.6595, 52.0815], [-4.6420, 52.0785]],
-        "buffer_m": 400.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "SINGLE-ACCESS CHOKE POINT",
-        "plainSummary": "Single-corridor river crossing over the Teifi estuary connecting Ceredigion and Pembrokeshire.",
-        "accentColor": "#FFB800",
-        "threatWeight": 5.0,
-        "primaryMetric": "W_choke +5.0 | West Wales Estuary Pinch",
-        "operationalAction": "Verify river/tidal road status during heavy rain or storm surges.",
-    },
-    {
-        "id": "DEFILE_ABERGAVENNY_MONMOUTH",
-        "name": "Upper Usk / Abergavenny Valley Defile",
-        "geom_type": "line",
-        "coords": [[-3.0450, 51.8250], [-3.0160, 51.8215], [-2.9850, 51.8160]],
-        "buffer_m": 420.0,
-        "category": "hazards",
-        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
-        "plainBadge": "SINGLE-ACCESS CHOKE POINT",
-        "plainSummary": "Narrow valley corridor and river crossing pinch point in Monmouthshire / Usk basin.",
-        "accentColor": "#FFB800",
-        "threatWeight": 5.0,
-        "primaryMetric": "W_choke +5.0 | Valley Corridor Pinch",
-        "operationalAction": "Allow extra stopping margin and check valley road conditions in wet weather.",
-    },
-]
-
-VERIFIED_STATS19_BLACKSPOTS: List[Dict[str, Any]] = [
-    {
-        "id": "STATS19_A4086_LLANBERIS_COL",
-        "name": "A4086 Llanberis Pass Bend & Gradient Blackspot",
-        "coords": [-4.0345, 53.0845],
-        "category": "hazards",
-        "plainBadge": "ROAD COLLISION / BOTTLENECK",
-        "plainSummary": "Aggregated STATS19 personal-injury collision cluster on steep mountain pass bends.",
-        "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
-        "accentColor": "#FFB800",
-        "threatWeight": 3.0,
-        "primaryMetric": "W_incident +3.0 | 500m BNG STATS19 Cluster",
-        "operationalAction": "Reduce speed on steep gradients and blind bends; watch for wet/icy surfaces.",
-    },
-    {
-        "id": "STATS19_A470_STOREY_ARMS",
-        "name": "A470 Storey Arms & Nant Ddu Collision Blackspot",
-        "coords": [-3.4735, 51.8712],
-        "category": "hazards",
-        "plainBadge": "ROAD COLLISION / BOTTLENECK",
-        "plainSummary": "Aggregated STATS19 personal-injury collision cluster across upland Bannau Brycheiniog.",
-        "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
-        "accentColor": "#FFB800",
-        "threatWeight": 3.2,
-        "primaryMetric": "W_incident +3.2 | 500m BNG STATS19 Cluster",
-        "operationalAction": "Watch for sudden fog, crosswinds, and livestock/sheep on upland carriageway.",
-    },
-    {
-        "id": "STATS19_A487_CAERNARFON_BYPASS",
-        "name": "A487 Caernarfon / Bontnewydd Collision Blackspot",
-        "coords": [-4.2480, 53.1240],
-        "category": "hazards",
-        "plainBadge": "ROAD COLLISION / BOTTLENECK",
-        "plainSummary": "Aggregated STATS19 collision cluster along high-volume North-West Wales trunk junctions.",
-        "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.5,
-        "primaryMetric": "W_incident +2.5 | 500m BNG STATS19 Cluster",
-        "operationalAction": "Maintain safe following distance and anticipate turning traffic at junctions.",
-    },
-    {
-        "id": "STATS19_A40_CARMARTHEN_ST_CLEARS",
-        "name": "A40 Carmarthen — St Clears Collision Blackspot",
-        "coords": [-4.4150, 51.8250],
-        "category": "hazards",
-        "plainBadge": "ROAD COLLISION / BOTTLENECK",
-        "plainSummary": "Aggregated STATS19 collision cluster along trunk corridor between Carmarthen and St Clears.",
-        "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
-        "accentColor": "#FFB800",
-        "threatWeight": 2.4,
-        "primaryMetric": "W_incident +2.4 | 500m BNG STATS19 Cluster",
-        "operationalAction": "Drive to prevailing visibility and surface conditions along trunk corridor.",
-    },
-]
-
-
-def harvest_stats19_collision_clusters() -> List[Dict[str, Any]]:
-    """Deterministic zero-token processor for DfT STATS19 CSVs + verified Welsh blackspots."""
-    features: List[Dict[str, Any]] = []
-
-    for spot in VERIFIED_STATS19_BLACKSPOTS:
-        lon_f, lat_f = float(spot["coords"][0]), float(spot["coords"][1])
-        if not is_on_wales_land(lon_f, lat_f):
-            continue
-        features.append({
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [round(lon_f, 6), round(lat_f, 6)]},
-            "properties": {
-                "id": spot["id"],
-                "name": spot["name"],
-                "category": spot["category"],
-                "plainBadge": spot["plainBadge"],
-                "plainSummary": spot["plainSummary"],
-                "categoryLabel": spot["categoryLabel"],
-                "accentColor": spot["accentColor"],
-                "threatWeight": float(spot["threatWeight"]),
-                "primaryMetric": spot["primaryMetric"],
-                "operationalAction": spot["operationalAction"],
-            },
-        })
-
-    csv_path = next((p for p in STATS19_INPUT_CANDIDATES if p.exists()), None)
-    if csv_path is None:
-        return features
-
-    try:
-        gdf = gpd.read_file(csv_path)
-        if "longitude" in gdf.columns and "latitude" in gdf.columns:
-            gdf = gdf.dropna(subset=["longitude", "latitude"]).copy()
-            gdf["lon_f"] = gdf["longitude"].astype(float)
-            gdf["lat_f"] = gdf["latitude"].astype(float)
-            gdf = gdf[
-                (gdf["lon_f"] >= WALES_BBOX[0])
-                & (gdf["lon_f"] <= WALES_BBOX[2])
-                & (gdf["lat_f"] >= WALES_BBOX[1])
-                & (gdf["lat_f"] <= WALES_BBOX[3])
-            ]
-            pts = gpd.GeoDataFrame(
-                gdf,
-                geometry=[Point(xy) for xy in zip(gdf["lon_f"], gdf["lat_f"])],
-                crs="EPSG:4326",
-            ).to_crs(epsg=27700)
-            pts["gx"] = (pts.geometry.x // 500) * 500
-            pts["gy"] = (pts.geometry.y // 500) * 500
-            grouped = pts.groupby(["gx", "gy"]).size().reset_index(name="cnt")
-            acute = grouped[grouped["cnt"] >= 5]
-            if not acute.empty:
-                centroids = gpd.GeoDataFrame(
-                    acute,
-                    geometry=[Point(x + 250, y + 250) for x, y in zip(acute["gx"], acute["gy"])],
-                    crs="EPSG:27700",
-                ).to_crs(epsg=4326)
-                for idx, row in centroids.iterrows():
-                    clon, clat = float(row.geometry.x), float(row.geometry.y)
-                    if not is_on_wales_land(clon, clat):
-                        continue
-                    cnt = int(row["cnt"])
-                    weight = min(4.0, round(1.5 + min(2.5, cnt * 0.1), 2))
-                    features.append({
-                        "type": "Feature",
-                        "geometry": {"type": "Point", "coordinates": [round(clon, 6), round(clat, 6)]},
-                        "properties": {
-                            "id": f"STATS19_500M_{int(row['gx'])}_{int(row['gy'])}",
-                            "name": f"STATS19 500m Collision Cluster ({cnt} recorded)",
-                            "category": "hazards",
-                            "plainBadge": "ROAD COLLISION / BOTTLENECK",
-                            "plainSummary": f"Aggregated 500m Welsh road collision cluster ({cnt} personal-injury records).",
-                            "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
-                            "accentColor": "#FFB800",
-                            "threatWeight": weight,
-                            "primaryMetric": f"W_incident +{weight} | {cnt} Incidents (500m BNG)",
-                            "operationalAction": "Exercise heightened caution along high-incident road segments.",
-                        },
-                    })
-                logging.info("STATS19 CSV processed into %d total collision features.", len(features))
-    except Exception as exc:
-        logging.warning("STATS19 CSV parse skipped (%s)", exc)
-
-    return features
 
 def main() -> None:
     baseline = build_baseline_features()
@@ -2107,21 +1600,18 @@ def main() -> None:
         live_osm = harvest_live_pbf()
 
     existing_pts = existing_point_features(OUTPUT_FILE)
+    rural_pts = build_rural_and_regional_points()
 
     merged_pts: Dict[str, Dict[str, Any]] = {
         str(f.get("properties", {}).get("id", f"existing_{i}")): f
         for i, f in enumerate(existing_pts)
     }
-    live_nrw = harvest_live_nrw_floods_and_stations()
-    for i, f in enumerate(live_nrw):
-        merged_pts[str(f.get("properties", {}).get("id", f"nrw_{i}"))] = f
-    stats19_pts = harvest_stats19_collision_clusters()
-    for i, f in enumerate(stats19_pts):
-        merged_pts[str(f.get("properties", {}).get("id", f"s19_{i}"))] = f
+    for i, f in enumerate(rural_pts):
+        merged_pts[str(f.get("properties", {}).get("id", f"rural_{i}"))] = f
     for i, f in enumerate(live_osm):
         merged_pts[str(f.get("properties", {}).get("id", f"live_{i}"))] = f
 
-    point_features = [f for f in merged_pts.values() if is_valid_point_placement(f)]
+    point_features = list(merged_pts.values())
     all_features = baseline + point_features
 
     deduped: Dict[str, Dict[str, Any]] = {}
