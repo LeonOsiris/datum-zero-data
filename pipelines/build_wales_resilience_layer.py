@@ -1720,8 +1720,34 @@ def build_baseline_features() -> List[Dict[str, Any]]:
                 "categoryLabel": zone["categoryLabel"],
                 "accentColor": zone["accentColor"],
                 "threatWeight": float(zone["threatWeight"]),
-                "primaryMetric": zone["metric"],
-                "operationalAction": zone["action"],
+                "primaryMetric": zone.get("metric", zone.get("primaryMetric", "")),
+                "operationalAction": zone.get("action", zone.get("operationalAction", "")),
+            },
+        ))
+
+    for zone in VERIFIED_WALES_CHOKE_DEFILES:
+        geom = (
+            Point(zone["coords"])
+            if zone.get("geom_type") == "point"
+            else LineString(zone["coords"])
+        )
+        buf = float(zone["buffer_m"])
+        features.extend(make_three_ring_cloud_polygons(
+            geom,
+            core_buffer_m=buf,
+            mid_extra_m=buf * 0.28,
+            halo_extra_m=buf * 0.60,
+            base_props={
+                "id": zone["id"],
+                "name": zone["name"],
+                "category": zone["category"],
+                "plainBadge": zone["plainBadge"],
+                "plainSummary": zone["plainSummary"],
+                "categoryLabel": zone["categoryLabel"],
+                "accentColor": zone["accentColor"],
+                "threatWeight": float(zone["threatWeight"]),
+                "primaryMetric": zone.get("metric", zone.get("primaryMetric", "")),
+                "operationalAction": zone.get("action", zone.get("operationalAction", "")),
             },
         ))
 
@@ -1864,6 +1890,216 @@ def harvest_live_nrw_floods_and_stations() -> List[Dict[str, Any]]:
 
     return features
 
+
+STATS19_INPUT_CANDIDATES: List[Path] = [
+    Path("data/raw/collisions.csv"),
+    Path("data/stats19/collisions.csv"),
+    Path("collisions.csv"),
+]
+
+VERIFIED_WALES_CHOKE_DEFILES: List[Dict[str, Any]] = [
+    {
+        "id": "DEFILE_MENAI_BRITANNIA_CORRIDOR",
+        "name": "Menai Strait & Britannia Crossing Defile",
+        "geom_type": "line",
+        "coords": [[-4.2380, 53.1860], [-4.1910, 53.1855], [-4.1460, 53.1920]],
+        "buffer_m": 450.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "SINGLE-ACCESS CHOKE POINT",
+        "plainSummary": "High-consequence crossing corridor between Ynys Mon and mainland Wales with limited alternatives.",
+        "accentColor": "#FFB800",
+        "threatWeight": 5.0,
+        "primaryMetric": "W_choke +5.0 | High-Wind & Incident Crossing",
+        "operationalAction": "Check crosswind restrictions and crossing status before Anglesey-mainland transit.",
+    },
+    {
+        "id": "DEFILE_CONWY_TUNNEL_BRIDGE",
+        "name": "Conwy Estuary & Valley Bridge Defile",
+        "geom_type": "line",
+        "coords": [[-3.8480, 53.2780], [-3.8311, 53.2806], [-3.8120, 53.2795]],
+        "buffer_m": 420.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "SINGLE-ACCESS CHOKE POINT",
+        "plainSummary": "Estuary corridor and valley crossing pinch point along North Wales arterial routes.",
+        "accentColor": "#FFB800",
+        "threatWeight": 5.0,
+        "primaryMetric": "W_choke +5.0 | Coastal & Estuary Pinch",
+        "operationalAction": "Monitor incident closures and use inland diversion routes when restricted.",
+    },
+    {
+        "id": "DEFILE_CARDIGAN_TEIFI_BRIDGE",
+        "name": "Cardigan / Teifi Estuary Crossing Defile",
+        "geom_type": "line",
+        "coords": [[-4.6750, 52.0840], [-4.6595, 52.0815], [-4.6420, 52.0785]],
+        "buffer_m": 400.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "SINGLE-ACCESS CHOKE POINT",
+        "plainSummary": "Single-corridor river crossing over the Teifi estuary connecting Ceredigion and Pembrokeshire.",
+        "accentColor": "#FFB800",
+        "threatWeight": 5.0,
+        "primaryMetric": "W_choke +5.0 | West Wales Estuary Pinch",
+        "operationalAction": "Verify river/tidal road status during heavy rain or storm surges.",
+    },
+    {
+        "id": "DEFILE_ABERGAVENNY_MONMOUTH",
+        "name": "Upper Usk / Abergavenny Valley Defile",
+        "geom_type": "line",
+        "coords": [[-3.0450, 51.8250], [-3.0160, 51.8215], [-2.9850, 51.8160]],
+        "buffer_m": 420.0,
+        "category": "hazards",
+        "categoryLabel": "SINGLE-ACCESS BRIDGE DEFILE",
+        "plainBadge": "SINGLE-ACCESS CHOKE POINT",
+        "plainSummary": "Narrow valley corridor and river crossing pinch point in Monmouthshire / Usk basin.",
+        "accentColor": "#FFB800",
+        "threatWeight": 5.0,
+        "primaryMetric": "W_choke +5.0 | Valley Corridor Pinch",
+        "operationalAction": "Allow extra stopping margin and check valley road conditions in wet weather.",
+    },
+]
+
+VERIFIED_STATS19_BLACKSPOTS: List[Dict[str, Any]] = [
+    {
+        "id": "STATS19_A4086_LLANBERIS_COL",
+        "name": "A4086 Llanberis Pass Bend & Gradient Blackspot",
+        "coords": [-4.0345, 53.0845],
+        "category": "hazards",
+        "plainBadge": "ROAD COLLISION / BOTTLENECK",
+        "plainSummary": "Aggregated STATS19 personal-injury collision cluster on steep mountain pass bends.",
+        "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
+        "accentColor": "#FFB800",
+        "threatWeight": 3.0,
+        "primaryMetric": "W_incident +3.0 | 500m BNG STATS19 Cluster",
+        "operationalAction": "Reduce speed on steep gradients and blind bends; watch for wet/icy surfaces.",
+    },
+    {
+        "id": "STATS19_A470_STOREY_ARMS",
+        "name": "A470 Storey Arms & Nant Ddu Collision Blackspot",
+        "coords": [-3.4735, 51.8712],
+        "category": "hazards",
+        "plainBadge": "ROAD COLLISION / BOTTLENECK",
+        "plainSummary": "Aggregated STATS19 personal-injury collision cluster across upland Bannau Brycheiniog.",
+        "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
+        "accentColor": "#FFB800",
+        "threatWeight": 3.2,
+        "primaryMetric": "W_incident +3.2 | 500m BNG STATS19 Cluster",
+        "operationalAction": "Watch for sudden fog, crosswinds, and livestock/sheep on upland carriageway.",
+    },
+    {
+        "id": "STATS19_A487_CAERNARFON_BYPASS",
+        "name": "A487 Caernarfon / Bontnewydd Collision Blackspot",
+        "coords": [-4.2480, 53.1240],
+        "category": "hazards",
+        "plainBadge": "ROAD COLLISION / BOTTLENECK",
+        "plainSummary": "Aggregated STATS19 collision cluster along high-volume North-West Wales trunk junctions.",
+        "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
+        "accentColor": "#FFB800",
+        "threatWeight": 2.5,
+        "primaryMetric": "W_incident +2.5 | 500m BNG STATS19 Cluster",
+        "operationalAction": "Maintain safe following distance and anticipate turning traffic at junctions.",
+    },
+    {
+        "id": "STATS19_A40_CARMARTHEN_ST_CLEARS",
+        "name": "A40 Carmarthen — St Clears Collision Blackspot",
+        "coords": [-4.4150, 51.8250],
+        "category": "hazards",
+        "plainBadge": "ROAD COLLISION / BOTTLENECK",
+        "plainSummary": "Aggregated STATS19 collision cluster along trunk corridor between Carmarthen and St Clears.",
+        "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
+        "accentColor": "#FFB800",
+        "threatWeight": 2.4,
+        "primaryMetric": "W_incident +2.4 | 500m BNG STATS19 Cluster",
+        "operationalAction": "Drive to prevailing visibility and surface conditions along trunk corridor.",
+    },
+]
+
+
+def harvest_stats19_collision_clusters() -> List[Dict[str, Any]]:
+    """Deterministic zero-token processor for DfT STATS19 CSVs + verified Welsh blackspots."""
+    features: List[Dict[str, Any]] = []
+
+    for spot in VERIFIED_STATS19_BLACKSPOTS:
+        lon_f, lat_f = float(spot["coords"][0]), float(spot["coords"][1])
+        if not is_on_wales_land(lon_f, lat_f):
+            continue
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(lon_f, 6), round(lat_f, 6)]},
+            "properties": {
+                "id": spot["id"],
+                "name": spot["name"],
+                "category": spot["category"],
+                "plainBadge": spot["plainBadge"],
+                "plainSummary": spot["plainSummary"],
+                "categoryLabel": spot["categoryLabel"],
+                "accentColor": spot["accentColor"],
+                "threatWeight": float(spot["threatWeight"]),
+                "primaryMetric": spot["primaryMetric"],
+                "operationalAction": spot["operationalAction"],
+            },
+        })
+
+    csv_path = next((p for p in STATS19_INPUT_CANDIDATES if p.exists()), None)
+    if csv_path is None:
+        return features
+
+    try:
+        gdf = gpd.read_file(csv_path)
+        if "longitude" in gdf.columns and "latitude" in gdf.columns:
+            gdf = gdf.dropna(subset=["longitude", "latitude"]).copy()
+            gdf["lon_f"] = gdf["longitude"].astype(float)
+            gdf["lat_f"] = gdf["latitude"].astype(float)
+            gdf = gdf[
+                (gdf["lon_f"] >= WALES_BBOX[0])
+                & (gdf["lon_f"] <= WALES_BBOX[2])
+                & (gdf["lat_f"] >= WALES_BBOX[1])
+                & (gdf["lat_f"] <= WALES_BBOX[3])
+            ]
+            pts = gpd.GeoDataFrame(
+                gdf,
+                geometry=[Point(xy) for xy in zip(gdf["lon_f"], gdf["lat_f"])],
+                crs="EPSG:4326",
+            ).to_crs(epsg=27700)
+            pts["gx"] = (pts.geometry.x // 500) * 500
+            pts["gy"] = (pts.geometry.y // 500) * 500
+            grouped = pts.groupby(["gx", "gy"]).size().reset_index(name="cnt")
+            acute = grouped[grouped["cnt"] >= 5]
+            if not acute.empty:
+                centroids = gpd.GeoDataFrame(
+                    acute,
+                    geometry=[Point(x + 250, y + 250) for x, y in zip(acute["gx"], acute["gy"])],
+                    crs="EPSG:27700",
+                ).to_crs(epsg=4326)
+                for idx, row in centroids.iterrows():
+                    clon, clat = float(row.geometry.x), float(row.geometry.y)
+                    if not is_on_wales_land(clon, clat):
+                        continue
+                    cnt = int(row["cnt"])
+                    weight = min(4.0, round(1.5 + min(2.5, cnt * 0.1), 2))
+                    features.append({
+                        "type": "Feature",
+                        "geometry": {"type": "Point", "coordinates": [round(clon, 6), round(clat, 6)]},
+                        "properties": {
+                            "id": f"STATS19_500M_{int(row['gx'])}_{int(row['gy'])}",
+                            "name": f"STATS19 500m Collision Cluster ({cnt} recorded)",
+                            "category": "hazards",
+                            "plainBadge": "ROAD COLLISION / BOTTLENECK",
+                            "plainSummary": f"Aggregated 500m Welsh road collision cluster ({cnt} personal-injury records).",
+                            "categoryLabel": "DfT STATS19 COLLISION CLUSTER (500M GRID)",
+                            "accentColor": "#FFB800",
+                            "threatWeight": weight,
+                            "primaryMetric": f"W_incident +{weight} | {cnt} Incidents (500m BNG)",
+                            "operationalAction": "Exercise heightened caution along high-incident road segments.",
+                        },
+                    })
+                logging.info("STATS19 CSV processed into %d total collision features.", len(features))
+    except Exception as exc:
+        logging.warning("STATS19 CSV parse skipped (%s)", exc)
+
+    return features
+
 def main() -> None:
     baseline = build_baseline_features()
     live_osm = harvest_live_overpass()
@@ -1879,6 +2115,9 @@ def main() -> None:
     live_nrw = harvest_live_nrw_floods_and_stations()
     for i, f in enumerate(live_nrw):
         merged_pts[str(f.get("properties", {}).get("id", f"nrw_{i}"))] = f
+    stats19_pts = harvest_stats19_collision_clusters()
+    for i, f in enumerate(stats19_pts):
+        merged_pts[str(f.get("properties", {}).get("id", f"s19_{i}"))] = f
     for i, f in enumerate(live_osm):
         merged_pts[str(f.get("properties", {}).get("id", f"live_{i}"))] = f
 
