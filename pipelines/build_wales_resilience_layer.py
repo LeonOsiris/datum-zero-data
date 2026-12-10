@@ -3694,7 +3694,7 @@ def build_baseline_features() -> List[Dict[str, Any]]:
                 "name": zone["name"],
                 "category": zone["category"],
                 "plainBadge": zone["plainBadge"],
-                "plainSummary": zone["plainSummary"],
+                "plainSummary": zone.get("plainSummary") or zone.get("summary") or f"{zone.get('name', 'Resilience Zone')} ({zone.get('categoryLabel', 'ZONE')}).",
                 "categoryLabel": zone["categoryLabel"],
                 "accentColor": zone["accentColor"],
                 "threatWeight": float(zone["threatWeight"]),
