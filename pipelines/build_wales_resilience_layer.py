@@ -2546,7 +2546,57 @@ def make_three_ring_cloud_polygons(
     seed_val = abs(hash(str(base_props.get("id", "zone")))) % 100000
     if isinstance(geom_wgs84, LineString) and len(geom_wgs84.coords) >= 2:
         pts = [(float(c[0]), float(c[1])) for c in geom_wgs84.coords]
-        geom_wgs84 = _meander_line(pts, steps_per_seg=4, jitter_deg=0.014, seed=seed_val)
+        dense_pts: List[Tuple[float, float]] = []
+        rng_c = random.Random(seed_val)
+        for i in range(len(pts) - 1):
+            x0, y0 = pts[i]
+            x1, y1 = pts[i + 1]
+            dx, dy = x1 - x0, y1 - y0
+            seg_len = math.hypot(dx, dy) or 1e-6
+            nx, ny = -dy / seg_len, dx / seg_len
+            sub_steps = max(5, int(seg_len / 0.045))
+            for s in range(sub_steps):
+                t = s / sub_steps
+                wave = math.sin(math.pi * t) * rng_c.uniform(-0.022, 0.022)
+                along = rng_c.uniform(-0.012, 0.012) * math.sin(math.pi * t)
+                dense_pts.append((
+                    x0 + dx * t + nx * wave + (dx / seg_len) * along,
+                    y0 + dy * t + ny * wave + (dy / seg_len) * along,
+                ))
+        dense_pts.append(pts[-1])
+        bng_lobes = _organic_lobe_union(
+            dense_pts,
+            [core_buffer_m * 0.78, core_buffer_m * 0.58, core_buffer_m * 0.66],
+            seed=seed_val,
+        )
+        core_geom = bng_lobes.buffer(core_buffer_m * 0.22, resolution=24).simplify(tolerance=26.0, preserve_topology=True)
+        mid_geom = bng_lobes.buffer(core_buffer_m * 0.22 + mid_extra_m, resolution=24).simplify(tolerance=34.0, preserve_topology=True)
+        halo_geom = bng_lobes.buffer(core_buffer_m * 0.22 + halo_extra_m, resolution=24).simplify(tolerance=42.0, preserve_topology=True)
+        wales_clip = box(*WALES_BBOX)
+        rings = [
+            ("halo", f"{base_props['id']}_HALO", halo_geom),
+            ("mid", f"{base_props['id']}_MID", mid_geom),
+            ("core", base_props["id"], core_geom),
+        ]
+        out: List[Dict[str, Any]] = []
+        for ring_name, fid, bng_geom in rings:
+            if bng_geom.is_empty:
+                continue
+            wgs_geom = (
+                gpd.GeoSeries([bng_geom], crs="EPSG:27700")
+                .to_crs(epsg=4326)
+                .iloc[0]
+                .intersection(wales_clip)
+            )
+            if wgs_geom.is_empty:
+                continue
+            g_dict = mapping(wgs_geom)
+            g_dict["coordinates"] = round_coordinates(g_dict["coordinates"], 4)
+            props = dict(base_props)
+            props["id"] = fid
+            props["cloudRing"] = ring_name
+            out.append({"type": "Feature", "geometry": g_dict, "properties": props})
+        return out
     elif isinstance(geom_wgs84, Point):
         cx, cy = float(geom_wgs84.x), float(geom_wgs84.y)
         rng = random.Random(seed_val)
