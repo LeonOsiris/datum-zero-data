@@ -3692,14 +3692,14 @@ def build_baseline_features() -> List[Dict[str, Any]]:
             base_props={
                 "id": zone["id"],
                 "name": zone["name"],
-                "category": zone["category"],
-                "plainBadge": zone["plainBadge"],
+                "category": zone.get("category") or zone.get("resilienceCategory") or "hazards",
+                "plainBadge": zone.get("plainBadge") or zone.get("badge") or "HAZARD ICON",
                 "plainSummary": zone.get("plainSummary") or zone.get("summary") or f"{zone.get('name', 'Resilience Zone')} ({zone.get('categoryLabel', 'ZONE')}).",
-                "categoryLabel": zone["categoryLabel"],
-                "accentColor": zone["accentColor"],
-                "threatWeight": float(zone["threatWeight"]),
-                "primaryMetric": zone["metric"],
-                "operationalAction": zone["action"],
+                "categoryLabel": zone.get("categoryLabel") or zone.get("label") or "RESILIENCE ZONE",
+                "accentColor": zone.get("accentColor") or zone.get("color") or "#FFB800",
+                "threatWeight": float(zone.get("threatWeight") if zone.get("threatWeight") is not None else (zone.get("weight") or 0.0)),
+                "primaryMetric": zone.get("metric") or zone.get("primaryMetric") or f"Buffer {float(zone.get('buffer_m', 1000.0)):.0f}m",
+                "operationalAction": zone.get("action") or zone.get("operationalAction") or "Observe local conditions and statutory civil protection guidance.",
             },
         ))
 
