@@ -4031,6 +4031,181 @@ def build_rural_and_regional_points() -> List[Dict[str, Any]]:
     return features
 
 
+
+# Multi-tier Welsh road corridors (Tier 1 = Green #22C55E, Tier 2 = Yellow #EAB308, Tier 3 = Orange #F97316, Tier 4 = Red #EF4444)
+WELSH_TRAFFIC_CORRIDORS: List[Dict[str, Any]] = [
+    # Tier 4 (Red #EF4444) — High-volume Motorway & Primary Trunk Corridors
+    {"id": "TRF_CORR_M4_SOUTH_WALES", "name": "M4 South Wales Motorway Corridor (Newport - Cardiff - Port Talbot - Swansea)", "tier": 4, "coords": [[-2.7120, 51.5880], [-2.9980, 51.5880], [-3.1792, 51.4980], [-3.4250, 51.5080], [-3.5755, 51.5192], [-3.7820, 51.5840], [-3.9355, 51.6520]]},
+    {"id": "TRF_CORR_A55_NORTH_COAST", "name": "A55 North Wales Coast Trunk Corridor (Chester/Deeside - Rhyl - Conwy - Bangor - Holyhead)", "tier": 4, "coords": [[-2.9778, 53.1781], [-3.2350, 53.2350], [-3.4922, 53.3204], [-3.7267, 53.2932], [-3.8295, 53.2801], [-3.9480, 53.2620], [-4.1620, 53.2210], [-4.3820, 53.2780], [-4.6322, 53.3082]]},
+
+    # Tier 3 (Orange #F97316) — Major Inter-Regional Trunk A-Roads
+    {"id": "TRF_CORR_A470_NORTH_SOUTH", "name": "A470 North-South Central Trunk (Llandudno - Betws - Dolgellau - Newtown - Brecon - Cardiff)", "tier": 3, "coords": [[-3.8276, 53.3241], [-3.8065, 53.2852], [-3.7960, 53.1385], [-3.7995, 53.0920], [-3.8842, 52.7429], [-3.5415, 52.4488], [-3.3141, 52.5132], [-3.3910, 51.9465], [-3.3782, 51.7479], [-3.2850, 51.5420], [-3.1792, 51.4816]]},
+    {"id": "TRF_CORR_A40_SOUTH_WEST", "name": "A40 South & West Wales Trunk (Abergavenny - Brecon - Llandovery - Carmarthen - Haverfordwest - Fishguard)", "tier": 3, "coords": [[-3.0180, 51.8220], [-3.3910, 51.9465], [-3.7985, 51.9920], [-4.1520, 51.8640], [-4.3078, 51.8576], [-4.6820, 51.8050], [-4.9697, 51.8017], [-4.9820, 51.9980]]},
+    {"id": "TRF_CORR_A465_HEADS_VALLEYS", "name": "A465 Heads of the Valleys Corridor (Abergavenny - Ebbw Vale - Merthyr - Hirwaun - Neath)", "tier": 3, "coords": [[-3.0180, 51.8220], [-3.1850, 51.7880], [-3.3782, 51.7479], [-3.5750, 51.7520], [-3.7980, 51.6650]]},
+    {"id": "TRF_CORR_A494_NORTH_EAST", "name": "A494 North-East Wales Corridor (Mold - Ruthin - Corwen - Bala)", "tier": 3, "coords": [[-3.0420, 53.2180], [-3.1420, 53.1620], [-3.3120, 53.1120], [-3.3720, 52.9780], [-3.5915, 52.9095]]},
+    {"id": "TRF_CORR_A48_VALE_COAST", "name": "A48 South Wales Corridor (Newport - Cardiff - Cowbridge - Bridgend - Port Talbot - Carmarthen)", "tier": 3, "coords": [[-2.9977, 51.5842], [-3.1792, 51.4816], [-3.4480, 51.4560], [-3.5769, 51.5042], [-3.8020, 51.5980], [-4.1629, 51.6840], [-4.3078, 51.8576]]},
+
+    # Tier 2 (Yellow #EAB308) — Regional A-Roads & West/Mid Connectors
+    {"id": "TRF_CORR_A487_WEST_COAST", "name": "A487 West Wales Trunk (Porthmadog - Harlech - Barmouth - Aberystwyth - Cardigan - Haverfordwest)", "tier": 2, "coords": [[-4.1325, 52.9295], [-4.1080, 52.8520], [-4.0560, 52.7180], [-4.0829, 52.4153], [-4.2680, 52.2420], [-4.6580, 52.0830], [-4.9697, 51.8017]]},
+    {"id": "TRF_CORR_A483_POWYS_SWANSEA", "name": "A483 Mid & South Corridor (Welshpool - Newtown - Llandrindod - Builth - Llandovery - Swansea)", "tier": 2, "coords": [[-3.1450, 52.6620], [-3.3141, 52.5132], [-3.4120, 52.2380], [-3.3820, 52.1510], [-3.7985, 51.9920], [-3.9436, 51.6214]]},
+    {"id": "TRF_CORR_A5_HOLYHEAD_LLANGOLLEN", "name": "A5 Holyhead - Bangor - Betws-y-Coed - Corwen - Llangollen", "tier": 2, "coords": [[-4.6331, 53.3095], [-4.1293, 53.2274], [-4.0280, 53.1420], [-3.8015, 53.0925], [-3.3720, 52.9780], [-3.1250, 52.9720]]},
+    {"id": "TRF_CORR_A4086_LLANBERIS_PASS", "name": "A4086 Caernarfon - Llanberis - Pen-y-Pass - Capel Curig", "tier": 2, "coords": [[-4.2741, 53.1394], [-4.1292, 53.1128], [-4.0345, 53.0845], [-3.9480, 53.1020]]},
+    {"id": "TRF_CORR_A484_LLANELLI_CARDIGAN", "name": "A484 Llanelli - Carmarthen - Newcastle Emlyn - Cardigan", "tier": 2, "coords": [[-4.1629, 51.6840], [-4.3078, 51.8576], [-4.4680, 52.0360], [-4.6580, 52.0830]]},
+
+    # Tier 1 (Green #22C55E) — Lighter Rural & Secondary Corridors
+    {"id": "TRF_CORR_B4343_TEIFI_VALLEY", "name": "B4343 / A485 Teifi & Upper Ceredigion Rural Corridor", "tier": 1, "coords": [[-4.0829, 52.4153], [-3.9820, 52.2820], [-3.9362, 52.2195], [-4.0120, 52.0780]]},
+    {"id": "TRF_CORR_B4391_BALA_HIRNANT", "name": "B4391 Bala - Cwm Hirnant - Lake Vyrnwy Rural Route", "tier": 1, "coords": [[-3.5915, 52.9095], [-3.4780, 52.8380], [-3.5160, 52.7620]]},
+    {"id": "TRF_CORR_B4519_ELAN_RHAYADER", "name": "B4518 / B4519 Rhayader - Elan Valley - Llanidloes Rural Route", "tier": 1, "coords": [[-3.5138, 52.3005], [-3.6350, 52.2950], [-3.5415, 52.4488]]},
+    {"id": "TRF_CORR_A4069_BLACK_MOUNTAIN", "name": "A4069 Llandovery - Black Mountain - Brynamman Route", "tier": 1, "coords": [[-3.7985, 51.9920], [-3.8250, 51.8720], [-3.8820, 51.7850]]},
+    {"id": "TRF_CORR_A44_ABERYSTWYTH_PONTERWYD", "name": "A44 Aberystwyth - Devil's Bridge / Ponterwyd - Rhayader", "tier": 1, "coords": [[-4.0829, 52.4153], [-3.8505, 52.3768], [-3.7240, 52.4020], [-3.5138, 52.3005]]},
+]
+
+TRAFFIC_TIER_STYLE: Dict[int, Tuple[str, float, str]] = {
+    1: ("#22C55E", 2.4, "LIGHT FLOW (TIER 1)"),
+    2: ("#EAB308", 3.4, "MODERATE FLOW (TIER 2)"),
+    3: ("#F97316", 4.6, "HEAVY CORRIDOR (TIER 3)"),
+    4: ("#EF4444", 6.0, "PEAK / CONGESTED (TIER 4)"),
+}
+
+# Welsh settlements with approximate relative population weight (higher weight = denser cluster of light-purple dots)
+WELSH_SETTLEMENT_CENTERS: List[Tuple[str, float, float, float]] = [
+    ("Cardiff", -3.1791, 51.4816, 1.00),
+    ("Swansea", -3.9436, 51.6214, 0.92),
+    ("Newport", -2.9977, 51.5842, 0.88),
+    ("Wrexham", -2.9925, 53.0469, 0.78),
+    ("Barry", -3.2700, 51.4000, 0.72),
+    ("Bridgend", -3.5769, 51.5042, 0.70),
+    ("Llanelli", -4.1629, 51.6840, 0.68),
+    ("Merthyr Tydfil", -3.3782, 51.7479, 0.66),
+    ("Pontypridd", -3.3420, 51.6020, 0.65),
+    ("Cwmbran", -3.0215, 51.6352, 0.65),
+    ("Port Talbot", -3.7760, 51.5920, 0.64),
+    ("Neath", -3.8060, 51.6600, 0.62),
+    ("Rhondda / Tonypandy", -3.4520, 51.6220, 0.62),
+    ("Bangor", -4.1293, 53.2274, 0.56),
+    ("Rhyl", -3.4922, 53.3204, 0.56),
+    ("Colwyn Bay", -3.7267, 53.2932, 0.55),
+    ("Llandudno", -3.8276, 53.3241, 0.52),
+    ("Caernarfon", -4.2741, 53.1394, 0.50),
+    ("Aberystwyth", -4.0829, 52.4153, 0.50),
+    ("Carmarthen", -4.3078, 51.8576, 0.50),
+    ("Haverfordwest", -4.9697, 51.8017, 0.48),
+    ("Milford Haven", -5.0350, 51.7120, 0.46),
+    ("Prestatyn", -3.4052, 53.3326, 0.46),
+    ("Mold", -3.1390, 53.1670, 0.44),
+    ("Flint / Connah's Quay", -3.0950, 53.2350, 0.46),
+    ("Newtown", -3.3141, 52.5132, 0.42),
+    ("Holyhead", -4.6331, 53.3095, 0.42),
+    ("Abergavenny", -3.0160, 51.8210, 0.42),
+    ("Chepstow", -2.6740, 51.6410, 0.40),
+    ("Brecon", -3.3910, 51.9465, 0.36),
+    ("Llandrindod Wells", -3.3770, 52.2380, 0.34),
+    ("Welshpool", -3.1450, 52.6620, 0.34),
+    ("Porthmadog", -4.1325, 52.9295, 0.32),
+    ("Pwllheli", -4.4148, 52.8882, 0.32),
+    ("Dolgellau", -3.8842, 52.7429, 0.28),
+    ("Bala", -3.5915, 52.9095, 0.28),
+    ("Llanidloes", -3.5415, 52.4488, 0.28),
+    ("Conwy", -3.8295, 53.2801, 0.34),
+    ("Abergele", -3.5820, 53.2880, 0.34),
+    ("Ruthin", -3.3120, 53.1120, 0.30),
+    ("Denbigh", -3.4180, 53.1840, 0.30),
+    ("Llandovery", -3.7985, 51.9920, 0.26),
+    ("Cardigan", -4.6580, 52.0830, 0.28),
+    ("Lampeter", -4.0780, 52.1140, 0.26),
+    ("Tenby", -4.7000, 51.6730, 0.28),
+    ("Fishguard", -4.9820, 51.9980, 0.25),
+    ("Machynlleth", -3.8545, 52.5938, 0.26),
+    ("Tregaron", -3.9362, 52.2195, 0.22),
+    ("Tywyn", -4.0840, 52.5870, 0.25),
+    ("Barmouth", -4.0560, 52.7180, 0.25),
+    ("Blaenau Ffestiniog", -3.9385, 52.9935, 0.26),
+    ("Betws-y-Coed", -3.8015, 53.0925, 0.24),
+    ("Llanberis", -4.1292, 53.1128, 0.25),
+    ("Abersoch", -4.4965, 52.8255, 0.22),
+    ("Monmouth", -2.7140, 51.8110, 0.32),
+    ("Usk", -2.9050, 51.7020, 0.26),
+    ("Builth Wells", -3.4020, 52.1510, 0.26),
+    ("Rhayader", -3.5138, 52.3005, 0.24),
+    ("Hay-on-Wye", -3.1250, 52.0720, 0.24),
+    ("Knighton", -3.0490, 52.3420, 0.22),
+]
+
+
+def build_traffic_and_population_features() -> List[Dict[str, Any]]:
+    feats: List[Dict[str, Any]] = []
+
+    # 1. Road-aligned multi-tier traffic corridors (green -> yellow -> orange -> red)
+    for corr in WELSH_TRAFFIC_CORRIDORS:
+        tier = int(corr["tier"])
+        t_color, t_width, t_label = TRAFFIC_TIER_STYLE.get(tier, TRAFFIC_TIER_STYLE[2])
+        line_geom = _meander_line(
+            [(float(c[0]), float(c[1])) for c in corr["coords"]],
+            steps_per_seg=8,
+            jitter_deg=0.0045,
+            seed=abs(hash(corr["id"])) % 100000,
+        )
+        g_dict = mapping(line_geom)
+        g_dict["coordinates"] = round_coordinates(g_dict["coordinates"], 5)
+        feats.append({
+            "type": "Feature",
+            "geometry": g_dict,
+            "properties": {
+                "id": corr["id"],
+                "name": corr["name"],
+                "category": "baseline",
+                "categoryLabel": "ROAD TRAFFIC & CORRIDOR LOAD ZONE",
+                "plainBadge": "PETROL STATION",
+                "accentColor": t_color,
+                "trafficTier": tier,
+                "trafficColor": t_color,
+                "trafficWidth": t_width,
+                "threatWeight": 0.0,
+                "primaryMetric": f"{t_label} | Road Corridor",
+                "operationalAction": "Check Traffic Wales advisories and plan route/fuel contingencies.",
+            },
+        })
+
+    # 2. Dense tiny light-purple dots amassing around Welsh cities, towns, and villages
+    rng = random.Random(20261212)
+    dot_idx = 1
+    for s_name, slng, slat, weight in WELSH_SETTLEMENT_CENTERS:
+        # Concentrated towns/cities get more dots with tighter core clustering + wider suburb/village scatter
+        dot_count = int(round(18 + weight * 82))
+        spread_deg = 0.018 + weight * 0.036
+        for k in range(dot_count):
+            # Bias toward centre so concentrated urban areas naturally amass into brighter, bigger zones
+            u = (rng.random() ** 1.45) * spread_deg
+            ang = rng.uniform(0.0, 2.0 * math.pi)
+            dlon = math.cos(ang) * u * 1.45
+            dlat = math.sin(ang) * u * 0.92
+            lon = max(WALES_BBOX[0] + 0.02, min(WALES_BBOX[2] - 0.02, slng + dlon))
+            lat = max(WALES_BBOX[1] + 0.02, min(WALES_BBOX[3] - 0.02, slat + dlat))
+            if not is_on_wales_land(lon, lat):
+                continue
+            local_intensity = max(0.25, min(1.0, weight * (1.0 - (u / max(spread_deg, 1e-4)) * 0.55)))
+            feats.append({
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [round(lon, 5), round(lat, 5)]},
+                "properties": {
+                    "id": f"POP_DOT_{dot_idx:05d}",
+                    "name": f"{s_name} Settlement / Population Cluster",
+                    "category": "baseline",
+                    "categoryLabel": "POPULATION DENSITY & SETTLEMENT ZONE",
+                    "featureKind": "population_dot",
+                    "plainBadge": "POPULATION SETTLEMENT DOT",
+                    "accentColor": "#D8B4FE",
+                    "popWeight": round(local_intensity, 3),
+                    "threatWeight": 0.0,
+                    "primaryMetric": f"Settlement Concentration ({s_name})",
+                    "operationalAction": "Static settlement & population reference (no live tracking).",
+                },
+            })
+            dot_idx += 1
+
+    return feats
+
+
 def build_baseline_features() -> List[Dict[str, Any]]:
     features: List[Dict[str, Any]] = []
 
@@ -4152,7 +4327,13 @@ def build_baseline_features() -> List[Dict[str, Any]]:
         },
     ]
 
+    features.extend(build_traffic_and_population_features())
     for zone in THREAT_CLOUD_ZONES + EXTRA_MODERATE_AND_INFO_ZONES + derived_zones:
+        if zone.get("categoryLabel") in (
+            "ROAD TRAFFIC & CORRIDOR LOAD ZONE",
+            "POPULATION DENSITY & SETTLEMENT ZONE",
+        ):
+            continue
         geom = (
             Point(zone["coords"])
             if zone.get("geom_type") == "point"
