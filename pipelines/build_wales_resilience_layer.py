@@ -4206,6 +4206,80 @@ def build_traffic_and_population_features() -> List[Dict[str, Any]]:
     return feats
 
 
+
+def _dissolve_ring_features(
+    raw_ring_entries: List[Tuple[Dict[str, Any], Any]],
+    ring_name: str,
+) -> List[Dict[str, Any]]:
+    """
+    Merges overlapping or nearby features with the same categoryLabel on `ring_name`
+    into single coherent polygons with smoothed boundaries in EPSG:27700.
+    """
+    if not raw_ring_entries:
+        return []
+
+    by_label: Dict[str, List[Tuple[Dict[str, Any], Any]]] = {}
+    for props, bng_geom in raw_ring_entries:
+        if bng_geom is None or bng_geom.is_empty:
+            continue
+        lbl = str(props.get("categoryLabel") or "RESILIENCE ZONE")
+        by_label.setdefault(lbl, []).append((props, bng_geom))
+
+    wales_clip = box(*WALES_BBOX)
+    merged_features: List[Dict[str, Any]] = []
+
+    for lbl, items in by_label.items():
+        joined_inputs = [
+            g.buffer(160.0, resolution=24, cap_style="round", join_style="round")
+            for _, g in items
+        ]
+        union_geom = unary_union(joined_inputs)
+        if union_geom.is_empty:
+            continue
+
+        smoothed_bng = (
+            union_geom.buffer(-110.0, resolution=24, cap_style="round", join_style="round")
+            .buffer(55.0, resolution=24, cap_style="round", join_style="round")
+            .simplify(tolerance=36.0, preserve_topology=True)
+        )
+        if smoothed_bng.is_empty:
+            smoothed_bng = union_geom.simplify(tolerance=36.0, preserve_topology=True)
+
+        wgs_geom = (
+            gpd.GeoSeries([smoothed_bng], crs="EPSG:27700")
+            .to_crs(epsg=4326)
+            .iloc[0]
+            .intersection(wales_clip)
+        )
+        if wgs_geom.is_empty:
+            continue
+
+        representative_props = dict(items[0][0])
+        if len(items) > 1:
+            names = [str(p.get("name", "")).strip() for p, _ in items if p.get("name")]
+            unique_names = list(dict.fromkeys(names))
+            representative_props["name"] = (
+                unique_names[0]
+                if len(unique_names) == 1
+                else f"{lbl.title()} ({len(unique_names)} combined areas)"
+            )
+            max_weight = max(float(p.get("threatWeight") or 0.0) for p, _ in items)
+            representative_props["threatWeight"] = max_weight
+
+        g_dict = mapping(wgs_geom)
+        g_dict["coordinates"] = round_coordinates(g_dict["coordinates"], 4)
+        safe_slug = "".join(ch if ch.isalnum() else "_" for ch in lbl).strip("_").upper()
+        representative_props["id"] = f"MERGED_{safe_slug}_{ring_name.upper()}"
+        representative_props["cloudRing"] = ring_name
+        merged_features.append({
+            "type": "Feature",
+            "geometry": g_dict,
+            "properties": representative_props,
+        })
+
+    return merged_features
+
+
 def build_baseline_features() -> List[Dict[str, Any]]:
     features: List[Dict[str, Any]] = []
 
@@ -4328,6 +4402,10 @@ def build_baseline_features() -> List[Dict[str, Any]]:
     ]
 
     features.extend(build_traffic_and_population_features())
+    halo_raw: List[Tuple[Dict[str, Any], Any]] = []
+    mid_raw: List[Tuple[Dict[str, Any], Any]] = []
+    core_raw: List[Tuple[Dict[str, Any], Any]] = []
+
     for zone in THREAT_CLOUD_ZONES + EXTRA_MODERATE_AND_INFO_ZONES + derived_zones:
         if zone.get("categoryLabel") in (
             "ROAD TRAFFIC & CORRIDOR LOAD ZONE",
@@ -4340,24 +4418,42 @@ def build_baseline_features() -> List[Dict[str, Any]]:
             else LineString(zone["coords"])
         )
         buf = float(zone["buffer_m"])
-        features.extend(make_three_ring_cloud_polygons(
+        base_props = {
+            "id": zone["id"],
+            "name": zone["name"],
+            "category": zone.get("category") or zone.get("resilienceCategory") or "hazards",
+            "plainBadge": zone.get("plainBadge") or zone.get("badge") or "HAZARD ICON",
+            "plainSummary": zone.get("plainSummary") or zone.get("summary") or f"{zone.get('name', 'Resilience Zone')} ({zone.get('categoryLabel', 'ZONE')}).",
+            "categoryLabel": zone.get("categoryLabel") or zone.get("label") or "RESILIENCE ZONE",
+            "accentColor": zone.get("accentColor") or zone.get("color") or "#FFB800",
+            "threatWeight": float(zone.get("threatWeight") if zone.get("threatWeight") is not None else (zone.get("weight") or 0.0)),
+            "primaryMetric": zone.get("metric") or zone.get("primaryMetric") or f"Buffer {buf:.0f}m",
+            "operationalAction": zone.get("action") or zone.get("operationalAction") or "Observe local conditions and statutory civil protection guidance.",
+        }
+        ring_feats = make_three_ring_cloud_polygons(
             geom,
             core_buffer_m=buf,
             mid_extra_m=buf * 0.28,
             halo_extra_m=buf * 0.60,
-            base_props={
-                "id": zone["id"],
-                "name": zone["name"],
-                "category": zone.get("category") or zone.get("resilienceCategory") or "hazards",
-                "plainBadge": zone.get("plainBadge") or zone.get("badge") or "HAZARD ICON",
-                "plainSummary": zone.get("plainSummary") or zone.get("summary") or f"{zone.get('name', 'Resilience Zone')} ({zone.get('categoryLabel', 'ZONE')}).",
-                "categoryLabel": zone.get("categoryLabel") or zone.get("label") or "RESILIENCE ZONE",
-                "accentColor": zone.get("accentColor") or zone.get("color") or "#FFB800",
-                "threatWeight": float(zone.get("threatWeight") if zone.get("threatWeight") is not None else (zone.get("weight") or 0.0)),
-                "primaryMetric": zone.get("metric") or zone.get("primaryMetric") or f"Buffer {float(zone.get('buffer_m', 1000.0)):.0f}m",
-                "operationalAction": zone.get("action") or zone.get("operationalAction") or "Observe local conditions and statutory civil protection guidance.",
-            },
-        ))
+            base_props=base_props,
+        )
+        for rf in ring_feats:
+            r_name = rf.get("properties", {}).get("cloudRing")
+            r_bng = (
+                gpd.GeoDataFrame([{"geometry": __import__("shapely.geometry", fromlist=["shape"]).shape(rf["geometry"])}], crs="EPSG:4326")
+                .to_crs(epsg=27700)
+                .geometry.iloc[0]
+            )
+            if r_name == "halo":
+                halo_raw.append((dict(rf["properties"]), r_bng))
+            elif r_name == "mid":
+                mid_raw.append((dict(rf["properties"]), r_bng))
+            else:
+                core_raw.append((dict(rf["properties"]), r_bng))
+
+    features.extend(_dissolve_ring_features(halo_raw, "halo"))
+    features.extend(_dissolve_ring_features(mid_raw, "mid"))
+    features.extend(_dissolve_ring_features(core_raw, "core"))
 
     return features
 
